@@ -21,3 +21,7 @@ Les 4 types :
 Accès des avis : `u46d-2-4-d.pdf` est `admin` ; `varietes-tolerantes-herbicides.pdf` et `indicateurs-risque-residus-2014.pdf` sont `interne` ; les autres sont `public`.
 
 Les numéros de page sont ceux du lecteur PDF (la première page = 1), pas ceux imprimés en bas de page.
+
+## Validation
+
+Validé par Claire Morel le 17/12/2026, sans modification. À montrer pendant la démo (tâche 15) : une recherche d'un terme absent du corpus, par exemple « sulfoxaflor » (0 page dans les 8 PDF), doit afficher « Aucun résultat » et rien d'autre.
