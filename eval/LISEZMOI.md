@@ -1,6 +1,6 @@
 # Questions d'évaluation
 
-Une question par ligne dans `questions.jsonl`. Les 2 premières lignes sont des exemples : garde-les ou remplace-les.
+Une question par ligne dans `questions.jsonl`. Les 20 questions du pilote, rédigées à partir des PDF (pypdf) avant la tâche 13, à valider par le développeur et Claire.
 
 Objectif : 20 questions, dont au moins 5 `motcle`, 5 `tableau` et 3 `rbac`.
 

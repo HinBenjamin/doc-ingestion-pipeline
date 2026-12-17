@@ -1,2 +1,20 @@
-{"id": "ex-texte-01", "question": "Quelle est la LMR du 2,4-D sur cerise ?", "role": "admin", "kind": "texte", "expected": [{"file": "u46d-2-4-d.pdf", "page": 5}]}
-{"id": "ex-motcle-01", "question": "2,4-D cerise", "role": "admin", "kind": "motcle", "expected": [{"file": "u46d-2-4-d.pdf", "page": 4}, {"file": "u46d-2-4-d.pdf", "page": 5}]}
+{"id": "texte-01", "question": "Quelle est la LMR du 2,4-D sur cerise ?", "role": "admin", "kind": "texte", "expected": [{"file": "u46d-2-4-d.pdf", "page": 5}]}
+{"id": "motcle-01", "question": "2,4-D cerise", "role": "admin", "kind": "motcle", "expected": [{"file": "u46d-2-4-d.pdf", "page": 4}, {"file": "u46d-2-4-d.pdf", "page": 5}]}
+{"id": "texte-02", "question": "Quelle VTR chronique externe l'Anses propose-t-elle pour le chlordécone ?", "role": "public", "kind": "texte", "expected": [{"file": "chlordecone-vtr-aliments.pdf", "page": 10}]}
+{"id": "texte-03", "question": "Quelle est la DJA de l'époxiconazole ?", "role": "public", "kind": "texte", "expected": [{"file": "opus-team.pdf", "page": 3}]}
+{"id": "texte-04", "question": "Quelle est la DJA du fenpropimorphe ?", "role": "public", "kind": "texte", "expected": [{"file": "opus-team.pdf", "page": 4}]}
+{"id": "texte-05", "question": "Quelle LMR s'applique à l'époxiconazole dans le grain de blé ?", "role": "public", "kind": "texte", "expected": [{"file": "opus-team.pdf", "page": 8}]}
+{"id": "texte-06", "question": "Pour quelles substances SDHI le groupe de travail propose-t-il de modifier la DJA ?", "role": "public", "kind": "texte", "expected": [{"file": "sdhi-vtr.pdf", "page": 10}]}
+{"id": "texte-07", "question": "Le thiaclopride fait-il l'objet d'une proposition de classification cancérigène ?", "role": "public", "kind": "texte", "expected": [{"file": "neonicotinoides.pdf", "page": 13}]}
+{"id": "motcle-02", "question": "penthiopyrade", "role": "interne", "kind": "motcle", "expected": [{"file": "indicateurs-risque-residus-2014.pdf", "page": 35}, {"file": "sdhi-vtr.pdf", "page": 103}]}
+{"id": "motcle-03", "question": "acétamipride", "role": "public", "kind": "motcle", "expected": [{"file": "neonicotinoides.pdf", "page": 2}, {"file": "neonicotinoides.pdf", "page": 3}, {"file": "neonicotinoides.pdf", "page": 4}, {"file": "neonicotinoides.pdf", "page": 7}, {"file": "neonicotinoides.pdf", "page": 13}, {"file": "neonicotinoides.pdf", "page": 17}]}
+{"id": "motcle-04", "question": "métrafénone", "role": "interne", "kind": "motcle", "expected": [{"file": "indicateurs-risque-residus-2014.pdf", "page": 44}, {"file": "indicateurs-risque-residus-2014.pdf", "page": 54}, {"file": "indicateurs-risque-residus-2014.pdf", "page": 62}, {"file": "indicateurs-risque-residus-2014.pdf", "page": 68}]}
+{"id": "motcle-05", "question": "ochratoxine café", "role": "public", "kind": "motcle", "expected": [{"file": "surveillance-contaminants.pdf", "page": 172}, {"file": "surveillance-contaminants.pdf", "page": 173}, {"file": "surveillance-contaminants.pdf", "page": 174}]}
+{"id": "tableau-01", "question": "Quelle VTR chronique l'US EPA a-t-elle retenue pour le chlordécone ?", "role": "public", "kind": "tableau", "expected": [{"file": "chlordecone-vtr-aliments.pdf", "page": 7}]}
+{"id": "tableau-02", "question": "Quelle est la DJA du dichloropropane-1,2 ?", "role": "interne", "kind": "tableau", "expected": [{"file": "indicateurs-risque-residus-2014.pdf", "page": 40}]}
+{"id": "tableau-03", "question": "Quelle est la limite de quantification du 2,4-D dans l'eau de boisson ?", "role": "admin", "kind": "tableau", "expected": [{"file": "u46d-2-4-d.pdf", "page": 3}]}
+{"id": "tableau-04", "question": "Quelle quantité de boscalid a été vendue en France en 2020 ?", "role": "public", "kind": "tableau", "expected": [{"file": "sdhi-vtr.pdf", "page": 85}]}
+{"id": "tableau-05", "question": "Quelle DJA le groupe de travail retient-il pour le benzovindiflupyr ?", "role": "public", "kind": "tableau", "expected": [{"file": "sdhi-vtr.pdf", "page": 112}]}
+{"id": "rbac-01", "question": "Limite de quantification du 2,4-D dans l'eau de boisson", "role": "interne", "kind": "rbac", "expected": [{"file": "u46d-2-4-d.pdf", "page": 3}]}
+{"id": "rbac-02", "question": "métrafénone", "role": "public", "kind": "rbac", "expected": [{"file": "indicateurs-risque-residus-2014.pdf", "page": 44}]}
+{"id": "rbac-03", "question": "imazamox tribénuron variétés tolérantes aux herbicides", "role": "public", "kind": "rbac", "expected": [{"file": "varietes-tolerantes-herbicides.pdf", "page": 13}]}
