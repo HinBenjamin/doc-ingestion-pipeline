@@ -1,0 +1,31 @@
+# Extraction : écarts constatés (tâche 13, 17/12/2026)
+
+Corpus : 8 avis, 1 407 pages. Docling 2.159.1, OCR désactivé.
+
+| Variante | Morceaux | Temps |
+|---|---|---|
+| baseline (pypdf) | 3 221 | 17 s |
+| docling | 4 431 | environ 45 min au premier passage ; 54 s depuis le cache |
+
+## Tableaux (3 vérifiés contre le PDF)
+
+- `u46d-2-4-d.pdf` p. 3, limites de quantification : **exact**. Docling garde « 0,1 µg/L » ; pypdf perd le « µ » (« 0,1 g/l »).
+- `sdhi-vtr.pdf` p. 85, tableau 2 (ventes en kg) : **exact** (boscalid 2020 = 75 392).
+- `indicateurs-risque-residus-2014.pdf` p. 40, annexe 1 : **défaut**. Deux lignes fusionnées en une : « Dichloropropane-1,2 Dichloropropane-1,3 » / « 0,014 non fixée ». La valeur est trouvée, mais on ne voit plus à quelle substance elle se rapporte. Le PDF fait foi : la page est citée.
+
+## Conclusions (2 vérifiées contre le PDF)
+
+- `neonicotinoides.pdf` p. 17 et `chlordecone-vtr-aliments.pdf` p. 19 : **texte identique**, sauf l'apostrophe typographique « ’ » rendue en « ' ».
+- Les 8 fiches commencent à la section « Conclusions et recommandations de l'Agence/l'Anses ». Fin = prochain titre tout en majuscules, ou annexe / bibliographie / mots-clés.
+- Limites :
+  - la fin peut inclure la signature (« Dr Roger Genet ») ;
+  - `varietes-tolerantes-herbicides.pdf` inclut les mots-clés anglais ;
+  - `u46d-2-4-d.pdf` inclut les sections de classification jusqu'aux annexes ;
+  - `sdhi-vtr.pdf` fait 17 131 caractères (plafond : 20 000).
+
+## Écarts au plan
+
+- Pas de `HybridChunker` : les éléments Docling sont regroupés page par page (`split_by_page`), donc un morceau ne franchit jamais une page. Pas de modèle de tokenisation à télécharger.
+- OCR désactivé : les avis ont une couche texte, et le modèle d'OCR (RapidOCR) ne se charge plus sous `torch.load(weights_only=True)`. Forcer `weights_only=False` exécuterait du code venu du fichier de modèle.
+- Docling met tous les titres au niveau 1 : la fin des conclusions suit la convention ANSES (grandes parties en majuscules), pas le niveau.
+- Tableaux : les espaces et tirets d'alignement du Markdown sont compactés (texte des cellules inchangé). Un en-tête trop long est tronqué et marqué « […] ».

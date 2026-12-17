@@ -1,0 +1,108 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from ingest.baseline import baseline_chunks
+from ingest.chunking import split_by_page, split_table_markdown
+
+
+def test_split_by_page_never_mixes_pages() -> None:
+    items = [(1, "a" * 10), (1, "b" * 10), (2, "c" * 10), (2, "d" * 2000)]
+    pieces = split_by_page(items, max_chars=100)
+    assert pieces[0] == (1, "a" * 10 + "\n\n" + "b" * 10)
+    assert all(len(text) <= 100 for _, text in pieces)
+    assert [page for page, _ in pieces if "a" in _ or "b" in _] == [1]
+    assert {page for page, text in pieces if "c" in text or "d" in text} == {2}
+
+
+def test_split_table_repeats_header() -> None:
+    header = "| Substance | LMR |\n|---|---|"
+    rows = "\n".join(f"| sub{i} | 0,0{i} |" for i in range(40))
+    parts = split_table_markdown(header + "\n" + rows, max_chars=120)
+    assert len(parts) > 1
+    assert all(part.startswith(header + "\n") for part in parts)
+    assert "| sub39 | 0,039 |" in parts[-1]
+
+
+def test_split_table_never_exceeds_limit_even_with_huge_row() -> None:
+    md = "| A |\n|---|\n| " + "x" * 10_000 + " |\n| court |"
+    parts = split_table_markdown(md, max_chars=500)
+    assert all(len(part) <= 500 for part in parts)
+    assert any("[…]" in part for part in parts)
+    assert "| court |" in parts[-1]
+
+
+def test_baseline_chunks_keep_page_and_size(avis_pdf: Path, entry) -> None:
+    chunks = baseline_chunks(avis_pdf, entry, size=200)
+    assert {chunk.page for chunk in chunks} == {1, 2}
+    assert all(len(chunk.content) <= 200 for chunk in chunks)
+    page_one = [chunk.n for chunk in chunks if chunk.page == 1]
+    assert page_one == list(range(1, len(page_one) + 1))
+    assert any("CONCLUSIONS" in chunk.content and chunk.page == 2 for chunk in chunks)
+
+
+@pytest.mark.slow
+def test_docling_fixture_yields_table_chunk_and_conclusions(avis_pdf: Path, entry, tmp_path: Path) -> None:
+    from ingest.docling_extract import docling_chunks, extract_conclusions, parse_cached
+
+    doc = parse_cached(avis_pdf, tmp_path / "cache")
+    chunks = docling_chunks(doc, entry)
+    tables = [chunk for chunk in chunks if chunk.kind == "table"]
+    assert tables and tables[0].page == 1 and "0,05" in tables[0].content
+    assert all(chunk.page in (1, 2) for chunk in chunks)
+    conclusions = extract_conclusions(doc)
+    assert "inférieure à la DJA" in conclusions
+    assert "experts" not in conclusions
+
+
+@pytest.mark.slow
+def test_rebuild_is_identical_and_uses_cache(avis_pdf: Path, tmp_path: Path, monkeypatch) -> None:
+    from ingest import docling_extract
+    from ingest.cli import main
+
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "file,url,title,saisine,published_at,classification\n"
+        "avis.pdf,https://example.org/avis.pdf,Avis,2021-SA-0001,2023-01-01,public\n",
+        encoding="utf-8",
+    )
+    args = ["build", "--variant", "docling", "--manifest", str(manifest), "--raw", str(tmp_path),
+            "--cache", str(tmp_path / "cache")]
+    assert main(args + ["--out", str(tmp_path / "out1")]) == 0
+    monkeypatch.setattr(docling_extract, "_convert", lambda pdf: pytest.fail("re-parsed a cached PDF"))
+    assert main(args + ["--out", str(tmp_path / "out2")]) == 0
+    for name in ("corpus.jsonl", "documents.jsonl"):
+        assert (tmp_path / "out1" / name).read_bytes() == (tmp_path / "out2" / name).read_bytes()
+    [fiche] = [json.loads(line) for line in (tmp_path / "out1" / "documents.jsonl").read_text().splitlines()]
+    assert "inférieure à la DJA" in fiche["conclusions"]
+
+
+def test_split_table_of_empty_table_yields_nothing() -> None:
+    assert split_table_markdown("", max_chars=500) == []
+    assert split_table_markdown("  \n ", max_chars=500) == []
+
+
+def test_split_table_with_huge_header_stays_under_limit() -> None:
+    header = "| " + " | ".join(f"Colonne {i}" + " " * 200 for i in range(30)) + " |"
+    separator = "|" + "|".join("-" * 210 for _ in range(30)) + "|"
+    md = header + "\n" + separator + "\n| a | b |\n| c | d |"
+    parts = split_table_markdown(md, max_chars=500)
+    assert parts and all(len(part) <= 500 for part in parts)
+    assert "| c | d |" in parts[-1]
+
+
+def test_conclusions_prefer_the_agency_section() -> None:
+    from docling_core.types.doc import DocItemLabel, DoclingDocument
+
+    from ingest.docling_extract import extract_conclusions
+
+    doc = DoclingDocument(name="avis")
+    for heading, text in [
+        ("3. ANALYSE ET CONCLUSIONS DU CES", "Le CES a analysé les données."),
+        ("4. CONCLUSIONS ET RECOMMANDATIONS DE L'AGENCE", "L'Agence recommande de baisser la LMR."),
+        ("MOTS-CLES", "pesticides"),
+    ]:
+        doc.add_heading(text=heading, level=1)
+        doc.add_text(label=DocItemLabel.TEXT, text=text)
+    assert extract_conclusions(doc) == "L'Agence recommande de baisser la LMR."
