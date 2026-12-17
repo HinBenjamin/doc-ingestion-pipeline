@@ -1,0 +1,2 @@
+{"id": "ex-texte-01", "question": "Quelle est la LMR du 2,4-D sur cerise ?", "role": "admin", "kind": "texte", "expected": [{"file": "u46d-2-4-d.pdf", "page": 5}]}
+{"id": "ex-motcle-01", "question": "2,4-D cerise", "role": "admin", "kind": "motcle", "expected": [{"file": "u46d-2-4-d.pdf", "page": 4}, {"file": "u46d-2-4-d.pdf", "page": 5}]}
