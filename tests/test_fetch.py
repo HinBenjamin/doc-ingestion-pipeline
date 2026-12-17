@@ -26,8 +26,11 @@ class _Opener:
         self.body = body
         self.urls: list[str] = []
 
-    def __call__(self, url: str, timeout: float) -> io.BytesIO:
-        self.urls.append(url)
+        self.agents: list[str] = []
+
+    def __call__(self, request, timeout: float) -> io.BytesIO:
+        self.urls.append(request.full_url)
+        self.agents.append(request.get_header("User-agent"))
         return io.BytesIO(self.body)
 
 
@@ -52,3 +55,9 @@ def test_non_pdf_response_rejected_and_no_file_left(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="avis.pdf"):
         fetch_all([_entry()], tmp_path, opener=_Opener(b"<html>erreur</html>"))
     assert list(tmp_path.iterdir()) == []
+
+
+def test_sends_an_honest_user_agent(tmp_path: Path) -> None:
+    opener = _Opener(PDF)
+    fetch_all([_entry()], tmp_path, opener=opener)
+    assert opener.agents[0].startswith("doc-ingestion-pipeline/")

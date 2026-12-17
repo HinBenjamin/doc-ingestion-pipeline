@@ -26,4 +26,6 @@ uv run pytest -q -m slow    # tests qui chargent Docling
 
 Les PDF, les sorties parsées et les corpus générés (`data/`, `reports/`) ne sont jamais commités. `manifest.csv` liste les avis avec leur URL publique.
 
+Les PDF du pilote sont des avis ANSES publics, téléchargés depuis des copies hébergées par actu-environnement.com, eurofins.com et agriculture.gouv.fr : anses.fr protège ses fichiers par un contrôle anti-robot (CrowdSec) que le pipeline ne contourne pas. Pour un vrai déploiement, les documents viendraient du stockage interne du client. Les PDF peuvent aussi être déposés à la main dans `data/raw/` : `fetch` garde un fichier déjà présent.
+
 Licence de réutilisation des avis ANSES : à vérifier et à noter ici avant toute diffusion.

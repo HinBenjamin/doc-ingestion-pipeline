@@ -12,6 +12,8 @@ from ingest.manifest import ManifestEntry
 
 Opener = Callable[..., BinaryIO]
 _TIMEOUT_SECONDS = 60.0
+# Some hosts refuse the default "Python-urllib" agent; say honestly what we are.
+_USER_AGENT = "doc-ingestion-pipeline/0.1 (demo pipeline, avis publics)"
 
 
 def sha256_file(path: Path) -> str:
@@ -26,7 +28,8 @@ def _download(entry: ManifestEntry, target: Path, opener: Opener) -> None:
     # Write to a temp file and rename, so a failed download never leaves a partial PDF.
     descriptor, temp_name = tempfile.mkstemp(dir=target.parent, suffix=".part")
     try:
-        with opener(entry.url, timeout=_TIMEOUT_SECONDS) as response, os.fdopen(descriptor, "wb") as out:
+        request = urllib.request.Request(entry.url, headers={"User-Agent": _USER_AGENT})
+        with opener(request, timeout=_TIMEOUT_SECONDS) as response, os.fdopen(descriptor, "wb") as out:
             head = response.read(5)
             if head != b"%PDF-":
                 raise ValueError(f"{entry.file}: the URL did not return a PDF")
