@@ -2,7 +2,7 @@
 
 import re
 
-_TRUNCATED = " […]"
+TRUNCATED = " […]"
 
 
 def pieces(text: str, size: int) -> list[str]:
@@ -50,13 +50,13 @@ def split_table_markdown(md: str, max_chars: int) -> list[str]:
         return []  # Docling sometimes detects a table with no cells
     header = "\n".join(lines[:2])
     if len(header) > max_chars // 2:
-        header = header[: max_chars // 2 - len(_TRUNCATED)] + _TRUNCATED
+        header = header[: max_chars // 2 - len(TRUNCATED)] + TRUNCATED
     room = max_chars - len(header) - 1
     parts: list[str] = []
     body: list[str] = []
     for row in lines[2:]:
         if len(row) > room:
-            row = row[: room - len(_TRUNCATED)] + _TRUNCATED  # row longer than a whole part
+            row = row[: room - len(TRUNCATED)] + TRUNCATED  # row longer than a whole part
         if body and len("\n".join(body + [row])) > room:
             parts.append(header + "\n" + "\n".join(body))
             body = []

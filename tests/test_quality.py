@@ -1,0 +1,68 @@
+import json
+from pathlib import Path
+
+from ingest.cli import main
+from ingest.contract import Chunk
+from ingest.quality import DocStats, check
+
+
+def _chunk(content: str = "Texte.", kind: str = "text", page: int = 1, last_page: int | None = None) -> Chunk:
+    return Chunk(
+        file="avis.pdf", page=page, n=1, kind=kind, doc_title="Avis", section="",
+        content=content, classification="public", updated_at="2023", last_page=last_page,
+    )
+
+
+def _stats(**overrides) -> DocStats:
+    values = dict(file="avis.pdf", pages=1, chunks=1, chars=2000, conclusions=500)
+    values.update(overrides)
+    return DocStats(**values)
+
+
+def test_empty_chunk_is_blocking() -> None:
+    report = check([_chunk("   ")], [_stats()])
+    assert any("vide" in message for message in report.blocking)
+
+
+def test_ragged_table_is_blocking() -> None:
+    table = "| A | B |\n|---|---|\n| 1 | 2 |\n| 3 |"
+    report = check([_chunk(table, kind="table")], [_stats()])
+    assert any("colonnes" in message for message in report.blocking)
+
+
+def test_truncated_table_row_is_not_ragged() -> None:
+    table = "| A | B |\n|---|---|\n| 1 | très long […]"
+    assert check([_chunk(table, kind="table")], [_stats()]).blocking == []
+
+
+def test_multi_page_table_is_warning() -> None:
+    table = "| A |\n|---|\n| 1 |"
+    report = check([_chunk(table, kind="table", last_page=2)], [_stats(pages=2)])
+    assert report.blocking == []
+    assert any("plusieurs pages" in message for message in report.warnings)
+
+
+def test_missing_conclusions_is_warning() -> None:
+    report = check([_chunk()], [_stats(conclusions=0)])
+    assert report.blocking == []
+    assert any("conclusions" in message for message in report.warnings)
+
+
+def test_corrupt_pdf_recorded_others_processed(avis_pdf: Path, tmp_path: Path) -> None:
+    (tmp_path / "casse.pdf").write_bytes(b"%PDF-1.4 ceci n'est pas un PDF")
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "file,url,title,saisine,published_at,classification\n"
+        "avis.pdf,https://example.org/a.pdf,Avis,,2023,public\n"
+        "casse.pdf,https://example.org/c.pdf,Cassé,,2023,public\n",
+        encoding="utf-8",
+    )
+    code = main(["build", "--variant", "baseline", "--manifest", str(manifest), "--raw", str(tmp_path),
+                 "--out", str(tmp_path / "out"), "--reports", str(tmp_path / "reports")])
+    assert code == 1
+    [report_file] = (tmp_path / "reports").glob("ingest-*-baseline.json")
+    report = json.loads(report_file.read_text())
+    stats = {doc["file"]: doc for doc in report["docs"]}
+    assert stats["casse.pdf"]["error"]
+    assert stats["avis.pdf"]["chunks"] > 0 and not stats["avis.pdf"]["error"]
+    assert not (tmp_path / "out" / "corpus.jsonl").exists()  # never publish a corpus that failed the gate

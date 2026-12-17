@@ -68,7 +68,7 @@ def test_rebuild_is_identical_and_uses_cache(avis_pdf: Path, tmp_path: Path, mon
         encoding="utf-8",
     )
     args = ["build", "--variant", "docling", "--manifest", str(manifest), "--raw", str(tmp_path),
-            "--cache", str(tmp_path / "cache")]
+            "--cache", str(tmp_path / "cache"), "--reports", str(tmp_path / "reports")]
     assert main(args + ["--out", str(tmp_path / "out1")]) == 0
     monkeypatch.setattr(docling_extract, "_convert", lambda pdf: pytest.fail("re-parsed a cached PDF"))
     assert main(args + ["--out", str(tmp_path / "out2")]) == 0

@@ -29,3 +29,13 @@ Corpus : 8 avis, 1 407 pages. Docling 2.159.1, OCR désactivé.
 - OCR désactivé : les avis ont une couche texte, et le modèle d'OCR (RapidOCR) ne se charge plus sous `torch.load(weights_only=True)`. Forcer `weights_only=False` exécuterait du code venu du fichier de modèle.
 - Docling met tous les titres au niveau 1 : la fin des conclusions suit la convention ANSES (grandes parties en majuscules), pas le niveau.
 - Tableaux : les espaces et tirets d'alignement du Markdown sont compactés (texte des cellules inchangé). Un en-tête trop long est tronqué et marqué « […] ».
+
+## Contrôle qualité (tâche 14)
+
+Les deux variantes passent le contrôle : 0 erreur bloquante, aucune ligne de tableau mal alignée.
+
+Les avertissements portent uniquement sur des pages sans morceau :
+- pypdf : 10 pages, toutes blanches (pages 2 et 4, dernière page) ;
+- Docling : 23 pages. Les pages en plus sont des pages de figures : en-tête de page seul (écarté par Docling) et parfois une légende, par exemple « Figure 7 : … » (surveillance-contaminants p. 103).
+
+Écart connu : les légendes de figures ne sont pas cherchables dans la variante Docling. À reprendre si une question en dépend (parcourir les `PictureItem` et leurs légendes).
