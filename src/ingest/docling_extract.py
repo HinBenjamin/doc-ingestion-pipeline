@@ -10,9 +10,10 @@ from pathlib import Path
 from docling_core.types.doc import DoclingDocument, SectionHeaderItem, TableItem, TextItem, TitleItem
 
 from ingest.chunking import split_by_page, split_table_markdown
-from ingest.contract import Chunk, SourceInfo
+from ingest.contract import TABLE_WARNING, Chunk, SourceInfo
 from ingest.fetch import sha256_file
 from ingest.manifest import ManifestEntry
+from ingest.quality import table_suspect
 
 _CONCLUSIONS_MAX = 20_000
 _TABLE_MAX = 4_000
@@ -79,14 +80,14 @@ def _fold(text: str) -> str:
 
 
 def docling_chunks(doc: DoclingDocument, entry: SourceInfo | ManifestEntry, max_chars: int = 1500) -> list[Chunk]:
-    # (page, section, kind, last_page, content); consecutive texts are merged per page and section.
-    pieces: list[tuple[int, str, str, int | None, str]] = []
+    # (page, section, kind, last_page, content, warning); consecutive texts are merged per page and section.
+    pieces: list[tuple[int, str, str, int | None, str, str | None]] = []
     section = ""
     pending: list[tuple[int, str]] = []
 
     def flush() -> None:
         for page, text in split_by_page(pending, max_chars):
-            pieces.append((page, section, "text", None, text))
+            pieces.append((page, section, "text", None, text, None))
         pending.clear()
 
     for item, _level in doc.iterate_items():
@@ -99,20 +100,22 @@ def docling_chunks(doc: DoclingDocument, entry: SourceInfo | ManifestEntry, max_
         elif isinstance(item, TableItem):
             flush()
             first, last = item.prov[0].page_no, item.prov[-1].page_no
-            for part in split_table_markdown(item.export_to_markdown(doc), _TABLE_MAX):
-                pieces.append((first, section, "table", last if last != first else None, part))
+            markdown = item.export_to_markdown(doc)
+            warning = TABLE_WARNING if table_suspect(markdown) else None  # judged on the whole table
+            for part in split_table_markdown(markdown, _TABLE_MAX):
+                pieces.append((first, section, "table", last if last != first else None, part, warning))
         elif isinstance(item, TextItem) and item.text.strip():
             pending.append((item.prov[0].page_no, item.text))
     flush()
 
     chunks: list[Chunk] = []
     counters: dict[int, int] = {}
-    for page, sect, kind, last_page, content in pieces:
+    for page, sect, kind, last_page, content, warning in pieces:
         counters[page] = counters.get(page, 0) + 1
         chunks.append(Chunk(
             file=entry.file, page=page, n=counters[page], kind=kind, doc_title=entry.title,
             section=sect, content=content, classification=entry.classification,
-            updated_at=entry.published_at, last_page=last_page,
+            updated_at=entry.published_at, last_page=last_page, warning=warning,
         ))
     return chunks
 

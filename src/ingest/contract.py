@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 Classification = Literal["public", "interne", "admin"]
 _DOC_ID_MAX = 64
 _TITLE_MAX = 200
+TABLE_WARNING = "tableau_a_verifier"  # the only warning value; the router shows « Tableau à vérifier sur le PDF »
 
 
 def slugify(filename: str) -> str:
@@ -42,6 +43,7 @@ class CorpusRecord(BaseModel):
     content: str = Field(min_length=1, max_length=10_000)
     source: str = Field(min_length=1, max_length=200)
     updated_at: str = Field(min_length=1, max_length=20)
+    warning: str | None = Field(default=None, max_length=200)
 
 
 class DocumentRecord(BaseModel):
@@ -83,6 +85,7 @@ class Chunk:
     classification: Classification
     updated_at: str
     last_page: int | None = None  # tables spanning pages cite their first page
+    warning: str | None = None
 
     @property
     def doc_id(self) -> str:
@@ -108,6 +111,7 @@ class Chunk:
             content=self.content,
             source=self.source,
             updated_at=self.updated_at,
+            warning=self.warning,
         )
 
 

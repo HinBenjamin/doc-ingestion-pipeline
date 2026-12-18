@@ -67,3 +67,11 @@ def test_corpus_record_rejects_unknown_field() -> None:
             doc_id="a", title="t", classification="public", content="c",
             source="a.pdf#page=1", updated_at="2023", extra="x",
         )
+
+
+def test_record_warning_defaults_to_none() -> None:
+    from ingest.contract import CorpusRecord
+
+    record = CorpusRecord(doc_id="a-p1-c1", title="A", classification="public", content="x",
+                          source="a.pdf#page=1", updated_at="2023")
+    assert record.model_dump()["warning"] is None

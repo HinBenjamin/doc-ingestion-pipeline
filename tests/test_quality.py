@@ -67,3 +67,22 @@ def test_corrupt_pdf_recorded_others_processed(avis_pdf: Path, tmp_path: Path) -
     assert stats["avis.pdf"]["chunks"] > 0 and not stats["avis.pdf"]["error"]
     published = (tmp_path / "pub" / "current" / "corpus.jsonl").read_text()
     assert "avis.pdf" in published and "casse.pdf" not in published
+
+
+def test_merged_numbers_in_single_value_column_is_suspect() -> None:
+    from ingest.quality import table_suspect
+
+    md = "| Année | Ventes (t) |\n|---|---|\n| 2019 | 70,1 |\n| 2020 | 75,4 81,2 |\n| 2021 | 80,0 |"
+    assert table_suspect(md)
+
+
+def test_half_empty_row_is_suspect() -> None:
+    from ingest.quality import table_suspect
+
+    assert table_suspect("| a | b | c | d |\n|---|---|---|---|\n| x |  |  |  |\n| 1 | 2 | 3 | 4 |")
+
+
+def test_clean_table_is_not_suspect() -> None:
+    from ingest.quality import table_suspect
+
+    assert not table_suspect("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |")

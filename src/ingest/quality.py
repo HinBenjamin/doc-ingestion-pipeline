@@ -1,6 +1,7 @@
 """Ingestion quality gate: a defective document is rejected (set aside), global defects stop the
 publication, warnings are reported."""
 
+import re
 from dataclasses import dataclass, field
 
 from ingest.chunking import TRUNCATED
@@ -34,6 +35,34 @@ def _ragged_rows(markdown: str) -> int:
         return 0
     width = rows[0].count("|")
     return sum(row.count("|") != width for row in rows[1:])
+
+
+_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?%?")
+
+
+def _numbers(cell: str) -> int:
+    return sum(bool(_NUMBER.fullmatch(token)) for token in cell.split())
+
+
+def table_suspect(markdown: str) -> bool:
+    """A table Docling probably got wrong: two numbers merged in a column of single numbers, or a
+    row more than half empty. shortcut: heuristic tuned on the 5 « reglage » tables of eval/tables.jsonl."""
+    rows = [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in markdown.splitlines()
+        if line.strip().startswith("|") and not re.fullmatch(r"\|?(\s*:?-{3,}:?\s*\|)+\s*", line.strip())
+    ]
+    data = rows[1:]
+    for row in data:
+        if len(row) > 2 and sum(not cell for cell in row) * 2 > len(row):
+            return True
+    width = max((len(row) for row in data), default=0)
+    for col in range(1, width):
+        counts = [_numbers(row[col]) for row in data if col < len(row) and row[col]]
+        singles = sum(count == 1 for count in counts)
+        if any(count >= 2 for count in counts) and singles * 2 > len(counts):
+            return True
+    return False
 
 
 def check(chunks: list[Chunk], docs: list[DocStats]) -> QualityReport:

@@ -171,3 +171,22 @@ def test_converts_offline_with_local_artifacts(avis_pdf: Path, entry, tmp_path: 
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     docling_extract._converter.cache_clear()
     assert docling_extract.docling_chunks(docling_extract.parse_cached(avis_pdf, tmp_path), entry)
+
+
+def test_every_part_of_a_suspect_table_carries_the_warning(monkeypatch) -> None:
+    from docling_core.types.doc import BoundingBox, DocItemLabel, DoclingDocument, ProvenanceItem, Size, TableCell, TableData
+
+    from ingest.contract import TABLE_WARNING, SourceInfo
+    from ingest.docling_extract import docling_chunks
+
+    rows = [["Année", "Ventes"]] + [[str(2000 + i), "75,4 81,2" if i == 3 else f"{i},0"] for i in range(400)]
+    cells = [TableCell(text=v, start_row_offset_idx=r, end_row_offset_idx=r + 1, start_col_offset_idx=c,
+                       end_col_offset_idx=c + 1, column_header=r == 0) for r, row in enumerate(rows) for c, v in enumerate(row)]
+    doc = DoclingDocument(name="t")
+    doc.add_page(page_no=1, size=Size(width=600, height=800))
+    doc.add_table(data=TableData(num_rows=len(rows), num_cols=2, table_cells=cells),
+                  prov=ProvenanceItem(page_no=1, bbox=BoundingBox(l=0, t=0, r=1, b=1), charspan=(0, 0)))
+    source = SourceInfo(file="a.pdf", title="A", saisine="", published_at="2023", classification="public")
+    parts = [chunk for chunk in docling_chunks(doc, source) if chunk.kind == "table"]
+    assert len(parts) > 1 and all(chunk.warning == TABLE_WARNING for chunk in parts)
+    assert all(record.warning == TABLE_WARNING for record in (chunk.to_record() for chunk in parts))
