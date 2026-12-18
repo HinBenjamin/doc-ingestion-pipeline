@@ -29,3 +29,17 @@ Les PDF, les sorties parsées et les corpus générés (`data/`, `reports/`) ne 
 Les PDF du pilote sont des avis ANSES publics, téléchargés depuis des copies hébergées par actu-environnement.com, eurofins.com et agriculture.gouv.fr : anses.fr protège ses fichiers par un contrôle anti-robot (CrowdSec) que le pipeline ne contourne pas. Pour un vrai déploiement, les documents viendraient du stockage interne du client. Les PDF peuvent aussi être déposés à la main dans `data/raw/` : `fetch` garde un fichier déjà présent.
 
 Licence de réutilisation des avis ANSES : à vérifier et à noter ici avant toute diffusion.
+
+## Boîte de dépôt (phase 2)
+
+```
+inbox/
+  public/     avis lisibles par tous les comptes
+  interne/    notes de veille
+  admin/      notes pour la direction
+  metadonnees.csv   (facultatif) fichier,titre,saisine,date — corrige un champ mal lu
+```
+
+- Le sous-dossier fixe le niveau d'accès. Un PDF ailleurs est ignoré et signalé dans le rapport.
+- Titre, numéro de saisine et date sont lus dans les 3 premières pages. Un champ introuvable devient un avertissement ; une date introuvable vaut « s.d. ».
+- `sources-hal.csv` liste les 31 avis pris sur HAL (anses.hal.science), l'archive ouverte où l'ANSES dépose ses avis, sous licence CC BY-NC-ND 4.0 (usage non commercial, fichiers non modifiés). Les PDF ne sont pas versionnés.

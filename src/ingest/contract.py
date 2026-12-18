@@ -61,6 +61,17 @@ class DocumentRecord(BaseModel):
 
 
 @dataclass(frozen=True)
+class SourceInfo:
+    """What the chunker and the fiche need about one avis, whatever its source (inbox or manifest)."""
+
+    file: str
+    title: str
+    saisine: str
+    published_at: str
+    classification: Classification
+
+
+@dataclass(frozen=True)
 class Chunk:
     file: str
     page: int

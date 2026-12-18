@@ -5,11 +5,11 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from ingest.chunking import pieces
-from ingest.contract import Chunk
+from ingest.contract import Chunk, SourceInfo
 from ingest.manifest import ManifestEntry
 
 
-def baseline_chunks(pdf: Path, entry: ManifestEntry, size: int = 1500) -> list[Chunk]:
+def baseline_chunks(pdf: Path, entry: SourceInfo | ManifestEntry, size: int = 1500) -> list[Chunk]:
     chunks: list[Chunk] = []
     for page_no, page in enumerate(PdfReader(pdf).pages, start=1):
         for n, text in enumerate(pieces(page.extract_text() or "", size), start=1):

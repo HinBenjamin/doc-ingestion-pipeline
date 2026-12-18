@@ -10,7 +10,7 @@ from pathlib import Path
 from docling_core.types.doc import DoclingDocument, SectionHeaderItem, TableItem, TextItem, TitleItem
 
 from ingest.chunking import split_by_page, split_table_markdown
-from ingest.contract import Chunk
+from ingest.contract import Chunk, SourceInfo
 from ingest.fetch import sha256_file
 from ingest.manifest import ManifestEntry
 
@@ -78,7 +78,7 @@ def _fold(text: str) -> str:
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
 
 
-def docling_chunks(doc: DoclingDocument, entry: ManifestEntry, max_chars: int = 1500) -> list[Chunk]:
+def docling_chunks(doc: DoclingDocument, entry: SourceInfo | ManifestEntry, max_chars: int = 1500) -> list[Chunk]:
     # (page, section, kind, last_page, content); consecutive texts are merged per page and section.
     pieces: list[tuple[int, str, str, int | None, str]] = []
     section = ""
