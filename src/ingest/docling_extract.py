@@ -24,7 +24,7 @@ class ConversionFailed(Exception):
 
 
 def _table_mode() -> str:
-    mode = (os.getenv("TABLE_MODE") or "fast").strip().lower()
+    mode = (os.getenv("TABLE_MODE") or "accurate").strip().lower()
     if mode not in ("fast", "accurate"):
         raise ValueError(f"TABLE_MODE must be fast or accurate, not {mode!r}")
     return mode

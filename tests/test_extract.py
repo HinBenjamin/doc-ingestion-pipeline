@@ -190,3 +190,12 @@ def test_every_part_of_a_suspect_table_carries_the_warning(monkeypatch) -> None:
     parts = [chunk for chunk in docling_chunks(doc, source) if chunk.kind == "table"]
     assert len(parts) > 1 and all(chunk.warning == TABLE_WARNING for chunk in parts)
     assert all(record.warning == TABLE_WARNING for record in (chunk.to_record() for chunk in parts))
+
+
+def test_table_mode_defaults_to_accurate(monkeypatch) -> None:
+    from ingest import docling_extract
+
+    monkeypatch.delenv("TABLE_MODE", raising=False)
+    assert docling_extract._table_mode() == "accurate"  # measured: 65/67 cells vs 53/67 in fast (RESULTS.md)
+    monkeypatch.setenv("TABLE_MODE", "fast")
+    assert docling_extract._table_mode() == "fast"

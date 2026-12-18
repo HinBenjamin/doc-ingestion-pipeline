@@ -1,6 +1,6 @@
 """Table accuracy: cells read by hand on the rendered PDF (eval/tables.jsonl) against the corpus.
 
-A table chunk is a chunk whose first line starts with "|". Every table chunk of the page is tried:
+A table chunk is a chunk with a line starting with "|" (Docling puts the caption first). Every table chunk of the page is tried:
 a cell is right if one of them has, on the first row whose first cell contains `row`, the value at
 column index `col` (0 = first visual column). Comparison folds accents, case and spaces.
 
@@ -50,7 +50,7 @@ def _table_chunks(corpus: Path) -> dict[tuple[str, int], list[dict]]:
     by_page: dict[tuple[str, int], list[dict]] = {}
     for line in corpus.read_text(encoding="utf-8").splitlines():
         record = json.loads(line)
-        if not record["content"].lstrip().startswith("|"):
+        if not any(line.lstrip().startswith("|") for line in record["content"].splitlines()):
             continue
         file, _, page = record["source"].partition("#page=")
         by_page.setdefault((file, int(page)), []).append(record)
