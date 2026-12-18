@@ -18,3 +18,4 @@
 {"id": "rbac-01", "question": "Limite de quantification du 2,4-D dans l'eau de boisson", "role": "interne", "kind": "rbac", "expected": [{"file": "u46d-2-4-d.pdf", "page": 3}]}
 {"id": "rbac-02", "question": "métrafénone", "role": "public", "kind": "rbac", "expected": [{"file": "indicateurs-risque-residus-2014.pdf", "page": 44}]}
 {"id": "rbac-03", "question": "imazamox tribénuron variétés tolérantes aux herbicides", "role": "public", "kind": "rbac", "expected": [{"file": "varietes-tolerantes-herbicides.pdf", "page": 13}]}
+{"id": "motcle-06", "question": "perfectible", "role": "interne", "kind": "motcle", "expected": [{"file": "varietes-tolerantes-herbicides.pdf", "page": 35}, {"file": "varietes-tolerantes-herbicides.pdf", "page": 175}]}
