@@ -1,0 +1,153 @@
+import json
+from pathlib import Path
+
+import pytest
+from docling.datamodel.base_models import ConversionStatus
+from docling_core.types.doc import BoundingBox, DocItemLabel, DoclingDocument, ProvenanceItem, Size
+
+from ingest import docling_extract
+from ingest.cli import main
+from ingest.contract import CorpusRecord, DocumentRecord
+from ingest.publish import release, run_lock
+
+
+class _Result:
+    def __init__(self, status, document=None):
+        self.status, self.document = status, document
+
+
+def _doc(name: str) -> DoclingDocument:
+    doc = DoclingDocument(name=name)
+    doc.add_page(page_no=1, size=Size(width=600, height=800))
+    for text in ("Maisons-Alfort, le 17 novembre 2023", f"Texte de {name} sur le glyphosate."):
+        doc.add_text(label=DocItemLabel.TEXT, text=text,
+                     prov=ProvenanceItem(page_no=1, bbox=BoundingBox(l=0, t=0, r=1, b=1), charspan=(0, len(text))))
+    return doc
+
+
+@pytest.fixture
+def conversions(monkeypatch) -> list[str]:
+    """Fake Docling: '<x>casse<y>.pdf' fails, every other PDF converts; returns the names converted."""
+    calls: list[str] = []
+
+    def fake(pdf: Path):
+        calls.append(pdf.name)
+        if "casse" in pdf.name:
+            return _Result(ConversionStatus.FAILURE)
+        return _Result(ConversionStatus.SUCCESS, _doc(pdf.stem))
+
+    monkeypatch.setattr(docling_extract, "_convert", fake)
+    return calls
+
+
+def _put(inbox: Path, level: str, name: str) -> Path:
+    path = inbox / level / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"%PDF-1.4 " + name.encode())
+    return path
+
+
+def _build(inbox: Path, root: Path, tmp_path: Path) -> int:
+    return main(["build", "--inbox", str(inbox), "--published", str(root),
+                 "--cache", str(tmp_path / "cache"), "--reports", str(tmp_path / "reports")])
+
+
+def _jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _record(n: int) -> CorpusRecord:
+    return CorpusRecord(doc_id=f"a-p1-c{n}", title="A", classification="public", content="x",
+                        source="a.pdf#page=1", updated_at="2023")
+
+
+def test_release_switches_current_atomically(tmp_path: Path) -> None:
+    pdf = _put(tmp_path / "in", "public", "a.pdf")
+    first = release(tmp_path / "pub", [_record(1)], [], {"a.pdf": pdf}, stamp="20261219-020000")
+    second = release(tmp_path / "pub", [_record(2)], [], {"a.pdf": pdf}, stamp="20261220-020000")
+    current = tmp_path / "pub" / "current"
+    assert current.is_symlink() and current.resolve() == second.resolve()
+    assert first.exists() and (current / "pdf" / "a.pdf").read_bytes() == pdf.read_bytes()
+    assert _jsonl(current / "corpus.jsonl")[0]["doc_id"] == "a-p1-c2"
+
+
+def test_keeps_only_three_releases(tmp_path: Path) -> None:
+    for day in range(10, 15):
+        release(tmp_path / "pub", [_record(day)], [], {}, stamp=f"202612{day}-020000")
+    assert sorted(p.name for p in (tmp_path / "pub" / "releases").iterdir()) == [
+        "20261212-020000", "20261213-020000", "20261214-020000"
+    ]
+
+
+def test_one_broken_pdf_is_rejected_and_others_published(tmp_path: Path, conversions) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    for name in ("a.pdf", "b.pdf", "casse.pdf"):
+        _put(inbox, "public", name)
+    assert _build(inbox, root, tmp_path) == 0
+    status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+    assert status["published"] is True and status["documents"] == 2
+    assert [r["file"] for r in status["rejected"]] == ["casse.pdf"]
+    assert not (root / "current" / "pdf" / "casse.pdf").exists()
+    assert {d["file"] for d in _jsonl(root / "current" / "documents.jsonl")} == {"a.pdf", "b.pdf"}
+
+
+def test_nothing_published_when_all_rejected_keeps_previous_release(tmp_path: Path, conversions) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    _put(inbox, "public", "a.pdf")
+    assert _build(inbox, root, tmp_path) == 0
+    before = (root / "current").resolve()
+    (inbox / "public" / "a.pdf").unlink()
+    _put(inbox, "public", "casse.pdf")
+    assert _build(inbox, root, tmp_path) == 1
+    assert (root / "current").resolve() == before
+    status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+    assert status["published"] is False and status["rejected"][0]["file"] == "casse.pdf"
+
+
+def test_duplicate_name_across_levels_publishes_nothing(tmp_path: Path, conversions) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    _put(inbox, "public", "a.pdf")
+    _put(inbox, "interne", "a.pdf")
+    assert _build(inbox, root, tmp_path) == 1
+    assert not (root / "current").exists()
+
+
+def test_moved_pdf_changes_level_without_reconverting(tmp_path: Path, conversions) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    moved = _put(inbox, "interne", "a.pdf")
+    assert _build(inbox, root, tmp_path) == 0
+    (inbox / "public").mkdir(exist_ok=True)
+    moved.rename(inbox / "public" / "a.pdf")
+    assert _build(inbox, root, tmp_path) == 0
+    assert conversions == ["a.pdf"]
+    assert {r["classification"] for r in _jsonl(root / "current" / "corpus.jsonl")} == {"public"}
+    assert _jsonl(root / "current" / "documents.jsonl")[0]["classification"] == "public"
+
+
+def test_removed_pdf_disappears_from_next_release(tmp_path: Path, conversions) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    _put(inbox, "public", "a.pdf")
+    _put(inbox, "public", "b.pdf")
+    assert _build(inbox, root, tmp_path) == 0
+    (inbox / "public" / "b.pdf").unlink()
+    assert _build(inbox, root, tmp_path) == 0
+    current = root / "current"
+    assert all(not r["source"].startswith("b.pdf") for r in _jsonl(current / "corpus.jsonl"))
+    assert [d["file"] for d in _jsonl(current / "documents.jsonl")] == ["a.pdf"]
+    assert not (current / "pdf" / "b.pdf").exists()
+
+
+def test_second_concurrent_run_exits_without_publishing(tmp_path: Path, conversions) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    _put(inbox, "public", "a.pdf")
+    with run_lock(root):
+        assert _build(inbox, root, tmp_path) == 2
+    assert not (root / "current").exists() and conversions == []
+
+
+def test_metadata_read_from_pdf_reaches_the_fiche(tmp_path: Path, conversions) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    _put(inbox, "admin", "a.pdf")
+    assert _build(inbox, root, tmp_path) == 0
+    [fiche] = _jsonl(root / "current" / "documents.jsonl")
+    assert DocumentRecord(**fiche).published_at == "2023-11-17" and fiche["classification"] == "admin"

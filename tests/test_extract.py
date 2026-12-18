@@ -69,12 +69,12 @@ def test_rebuild_is_identical_and_uses_cache(avis_pdf: Path, tmp_path: Path, mon
     )
     args = ["build", "--variant", "docling", "--manifest", str(manifest), "--raw", str(tmp_path),
             "--cache", str(tmp_path / "cache"), "--reports", str(tmp_path / "reports")]
-    assert main(args + ["--out", str(tmp_path / "out1")]) == 0
+    assert main(args + ["--published", str(tmp_path / "pub1")]) == 0
     monkeypatch.setattr(docling_extract, "_convert", lambda pdf: pytest.fail("re-parsed a cached PDF"))
-    assert main(args + ["--out", str(tmp_path / "out2")]) == 0
+    assert main(args + ["--published", str(tmp_path / "pub2")]) == 0
     for name in ("corpus.jsonl", "documents.jsonl"):
-        assert (tmp_path / "out1" / name).read_bytes() == (tmp_path / "out2" / name).read_bytes()
-    [fiche] = [json.loads(line) for line in (tmp_path / "out1" / "documents.jsonl").read_text().splitlines()]
+        assert (tmp_path / "pub1" / "current" / name).read_bytes() == (tmp_path / "pub2" / "current" / name).read_bytes()
+    [fiche] = [json.loads(line) for line in (tmp_path / "pub1" / "current" / "documents.jsonl").read_text().splitlines()]
     assert "inférieure à la DJA" in fiche["conclusions"]
 
 

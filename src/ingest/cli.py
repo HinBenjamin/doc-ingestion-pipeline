@@ -3,13 +3,16 @@
 import argparse
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from ingest.contract import DocumentRecord, write_jsonl
+from ingest.contract import DocumentRecord, SourceInfo
 from ingest.fetch import fetch_all
+from ingest.inbox import InboxFile, load_overrides, scan_inbox
 from ingest.manifest import load_manifest
+from ingest.metadata import describe
+from ingest.publish import AlreadyRunning, release, run_lock, write_status
 from ingest.quality import DocStats, check
 
 
@@ -20,60 +23,114 @@ def _fetch(args: argparse.Namespace) -> int:
     return 0
 
 
-def _extract(args: argparse.Namespace, entry) -> tuple[list, str | None, int]:
-    """Return (chunks, conclusions or None, page count) for one PDF."""
-    pdf = args.raw / entry.file
+@dataclass
+class _Item:
+    """One PDF to process, from the inbox or from the manifest."""
+
+    file: str
+    path: Path
+    source: SourceInfo | None = None  # manifest: known up front; inbox: read from the PDF
+    inbox_file: InboxFile | None = None
+
+
+def _items(args: argparse.Namespace) -> tuple[list[_Item], list[str], list[str], dict]:
+    """(items, warnings, global blocking, overrides)."""
+    if args.inbox:
+        files, warnings, blocking = scan_inbox(args.inbox)
+        overrides, override_warnings = load_overrides(args.inbox)
+        items = [_Item(file=f.file, path=f.path, inbox_file=f) for f in files]
+        return items, warnings + override_warnings, blocking, overrides
+    items = []
+    for entry in load_manifest(args.manifest):
+        source = SourceInfo(file=entry.file, title=entry.title, saisine=entry.saisine,
+                            published_at=entry.published_at, classification=entry.classification)
+        items.append(_Item(file=entry.file, path=args.raw / entry.file, source=source))
+    return items, [], [], {}
+
+
+def _extract(args: argparse.Namespace, item: _Item, overrides: dict) -> tuple[list, SourceInfo, str | None, int, list[str]]:
+    """(chunks, source info, conclusions or None, page count, warnings) for one PDF."""
     if args.variant == "baseline":
         from pypdf import PdfReader
 
         from ingest.baseline import baseline_chunks
 
-        return baseline_chunks(pdf, entry), None, len(PdfReader(pdf).pages)
+        return baseline_chunks(item.path, item.source), item.source, None, len(PdfReader(item.path).pages), []
     from ingest.docling_extract import docling_chunks, extract_conclusions, parse_cached
 
-    doc = parse_cached(pdf, args.cache)
-    return docling_chunks(doc, entry), extract_conclusions(doc), len(doc.pages)
+    doc = parse_cached(item.path, args.cache)
+    warnings: list[str] = []
+    source = item.source
+    if source is None:
+        source, warnings = describe(doc, item.inbox_file, overrides.get(item.file, {}))
+    return docling_chunks(doc, source), source, extract_conclusions(doc), len(doc.pages), warnings
+
+
+def _status(published: bool, documents: int, report, warnings: int) -> dict:
+    return {
+        "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "published": published,
+        "documents": documents,
+        "rejected": [{"file": file, "reason": "; ".join(reasons)[:300]} for file, reasons in sorted(report.rejected.items())],
+        "warnings": warnings,
+    }
 
 
 def _build(args: argparse.Namespace) -> int:
-    records, documents, all_chunks, stats = [], [], [], []
-    for entry in load_manifest(args.manifest):
-        doc_stats = DocStats(file=entry.file)
-        stats.append(doc_stats)
-        try:
-            chunks, conclusions, doc_stats.pages = _extract(args, entry)
-            doc_records = [chunk.to_record() for chunk in chunks]
-            document = DocumentRecord(
-                file=entry.file, title=entry.title, saisine=entry.saisine,
-                published_at=entry.published_at, classification=entry.classification,
-                conclusions=conclusions or "",
-            )
-        except Exception as exc:  # third-party parsers raise anything: record it, keep going
-            doc_stats.error = f"{type(exc).__name__}: {exc}"[:300]
-            print(f"{entry.file}: ÉCHEC {doc_stats.error}", file=sys.stderr)
-            continue
-        doc_stats.chunks = len(chunks)
-        doc_stats.chars = sum(len(chunk.content) for chunk in chunks)
-        doc_stats.conclusions = None if conclusions is None else len(conclusions)
-        all_chunks += chunks
-        records += doc_records
-        documents.append(document)
-        print(f"{entry.file}: {len(chunks)} morceaux", file=sys.stderr)
+    with run_lock(args.published):
+        items, warnings, global_blocking, overrides = _items(args)
+        records_by_file: dict[str, list] = {}
+        documents: dict[str, DocumentRecord] = {}
+        all_chunks, stats = [], []
+        for item in items:
+            doc_stats = DocStats(file=item.file)
+            stats.append(doc_stats)
+            try:
+                chunks, source, conclusions, doc_stats.pages, doc_warnings = _extract(args, item, overrides)
+                records_by_file[item.file] = [chunk.to_record() for chunk in chunks]
+                documents[item.file] = DocumentRecord(
+                    file=source.file, title=source.title, saisine=source.saisine,
+                    published_at=source.published_at, classification=source.classification,
+                    conclusions=conclusions or "",
+                )
+            except Exception as exc:  # third-party parsers raise anything: set this PDF aside, keep going
+                doc_stats.error = f"{type(exc).__name__}: {exc}"[:300]
+                print(f"{item.file}: ÉCHEC {doc_stats.error}", file=sys.stderr)
+                continue
+            warnings += doc_warnings
+            doc_stats.chunks = len(chunks)
+            doc_stats.chars = sum(len(chunk.content) for chunk in chunks)
+            doc_stats.conclusions = None if conclusions is None else len(conclusions)
+            all_chunks += chunks
+            print(f"{item.file}: {len(chunks)} morceaux", file=sys.stderr)
 
-    report = check(all_chunks, stats)
-    args.reports.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    report_path = args.reports / f"ingest-{stamp}-{args.variant}.json"
-    report_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Rapport : {report_path} ({len(report.blocking)} bloquant(s), {len(report.warnings)} avertissement(s))",
-          file=sys.stderr)
-    if report.blocking:
-        for message in report.blocking[:20]:
-            print(f"BLOQUANT {message}", file=sys.stderr)
-        return 1  # the corpus is not written: the router keeps serving the previous one
-    write_jsonl(records, args.out / "corpus.jsonl")
-    write_jsonl(documents, args.out / "documents.jsonl")
-    return 0
+        report = check(all_chunks, stats)
+        report.blocking[:0] = global_blocking
+        report.warnings[:0] = warnings
+        kept = [item for item in items if item.file in documents and item.file not in report.rejected]
+        if not kept and not report.blocking:
+            report.blocking.append("aucun document publiable")
+        args.reports.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        report_path = args.reports / f"ingest-{stamp}-{args.variant}.json"
+        report_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Rapport : {report_path} ({len(report.blocking)} bloquant(s), {len(report.rejected)} écarté(s), "
+              f"{len(report.warnings)} avertissement(s))", file=sys.stderr)
+        for file, reasons in sorted(report.rejected.items()):
+            print(f"ÉCARTÉ {file} : {reasons[0]}", file=sys.stderr)
+        if report.blocking:
+            for message in report.blocking[:20]:
+                print(f"BLOQUANT {message}", file=sys.stderr)
+            write_status(args.published, _status(False, 0, report, len(report.warnings)))
+            return 1  # nothing published: the router keeps serving the previous release
+        release(
+            args.published,
+            [record for item in kept for record in records_by_file[item.file]],
+            [documents[item.file] for item in kept],
+            {item.file: item.path for item in kept},
+        )
+        write_status(args.published, _status(True, len(kept), report, len(report.warnings)))
+        return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -84,17 +141,23 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("--raw", type=Path, default=Path("data/raw"))
     build = commands.add_parser("build", help="Extrait, découpe et exporte le corpus.")
     build.add_argument("--variant", choices=("baseline", "docling"), default="docling")
-    build.add_argument("--manifest", type=Path, default=Path("manifest.csv"))
+    source = build.add_mutually_exclusive_group()
+    source.add_argument("--inbox", type=Path, help="Boîte de dépôt : public/, interne/, admin/.")
+    source.add_argument("--manifest", type=Path, default=Path("manifest.csv"))
     build.add_argument("--raw", type=Path, default=Path("data/raw"))
     build.add_argument("--cache", type=Path, default=Path("data/cache"))
-    build.add_argument("--out", type=Path)
+    build.add_argument("--published", type=Path, default=Path("data/published"))
     build.add_argument("--reports", type=Path, default=Path("reports"))
     args = parser.parse_args(argv)
     try:
         if args.command == "fetch":
             return _fetch(args)
-        args.out = args.out or Path("data") / args.variant
+        if args.inbox and args.variant != "docling":
+            raise ValueError("--inbox demande la variante docling (titre, saisine et date sont lus par Docling)")
         return _build(args)
+    except AlreadyRunning as exc:
+        print(f"Arrêt : {exc}", file=sys.stderr)
+        return 2
     except (OSError, ValueError) as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 2

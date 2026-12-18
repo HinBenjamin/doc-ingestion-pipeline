@@ -19,20 +19,20 @@ def _stats(**overrides) -> DocStats:
     return DocStats(**values)
 
 
-def test_empty_chunk_is_blocking() -> None:
+def test_empty_chunk_rejects_the_document() -> None:
     report = check([_chunk("   ")], [_stats()])
-    assert any("vide" in message for message in report.blocking)
+    assert any("vide" in message for message in report.rejected["avis.pdf"]) and report.blocking == []
 
 
-def test_ragged_table_is_blocking() -> None:
+def test_ragged_table_rejects_the_document() -> None:
     table = "| A | B |\n|---|---|\n| 1 | 2 |\n| 3 |"
     report = check([_chunk(table, kind="table")], [_stats()])
-    assert any("colonnes" in message for message in report.blocking)
+    assert any("colonnes" in message for message in report.rejected["avis.pdf"])
 
 
 def test_truncated_table_row_is_not_ragged() -> None:
     table = "| A | B |\n|---|---|\n| 1 | très long […]"
-    assert check([_chunk(table, kind="table")], [_stats()]).blocking == []
+    assert check([_chunk(table, kind="table")], [_stats()]).rejected == {}
 
 
 def test_multi_page_table_is_warning() -> None:
@@ -58,11 +58,12 @@ def test_corrupt_pdf_recorded_others_processed(avis_pdf: Path, tmp_path: Path) -
         encoding="utf-8",
     )
     code = main(["build", "--variant", "baseline", "--manifest", str(manifest), "--raw", str(tmp_path),
-                 "--out", str(tmp_path / "out"), "--reports", str(tmp_path / "reports")])
-    assert code == 1
+                 "--published", str(tmp_path / "pub"), "--reports", str(tmp_path / "reports")])
+    assert code == 0  # the broken PDF is set aside, the others are published
     [report_file] = (tmp_path / "reports").glob("ingest-*-baseline.json")
     report = json.loads(report_file.read_text())
     stats = {doc["file"]: doc for doc in report["docs"]}
-    assert stats["casse.pdf"]["error"]
+    assert stats["casse.pdf"]["error"] and list(report["rejected"]) == ["casse.pdf"]
     assert stats["avis.pdf"]["chunks"] > 0 and not stats["avis.pdf"]["error"]
-    assert not (tmp_path / "out" / "corpus.jsonl").exists()  # never publish a corpus that failed the gate
+    published = (tmp_path / "pub" / "current" / "corpus.jsonl").read_text()
+    assert "avis.pdf" in published and "casse.pdf" not in published
