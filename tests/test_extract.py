@@ -106,3 +106,68 @@ def test_conclusions_prefer_the_agency_section() -> None:
         doc.add_heading(text=heading, level=1)
         doc.add_text(label=DocItemLabel.TEXT, text=text)
     assert extract_conclusions(doc) == "L'Agence recommande de baisser la LMR."
+
+
+class _Result:
+    def __init__(self, status, document=None):
+        self.status, self.document = status, document
+
+
+def _success():
+    from docling.datamodel.base_models import ConversionStatus
+    from docling_core.types.doc import DoclingDocument
+
+    return _Result(ConversionStatus.SUCCESS, DoclingDocument(name="t"))
+
+
+def test_cache_key_includes_conversion_options(avis_pdf: Path, tmp_path: Path, monkeypatch) -> None:
+    from ingest import docling_extract
+
+    calls = []
+    monkeypatch.setattr(docling_extract, "_convert", lambda pdf: calls.append(pdf) or _success())
+    monkeypatch.setattr(docling_extract, "conversion_fingerprint", lambda: "aaaa")
+    docling_extract.parse_cached(avis_pdf, tmp_path / "c")
+    docling_extract.parse_cached(avis_pdf, tmp_path / "c")
+    monkeypatch.setattr(docling_extract, "conversion_fingerprint", lambda: "bbbb")
+    docling_extract.parse_cached(avis_pdf, tmp_path / "c")
+    assert len(calls) == 2
+
+
+def test_partial_conversion_is_not_cached(avis_pdf: Path, tmp_path: Path, monkeypatch) -> None:
+    from docling.datamodel.base_models import ConversionStatus
+
+    from ingest import docling_extract
+
+    monkeypatch.setattr(docling_extract, "_convert", lambda pdf: _Result(ConversionStatus.PARTIAL_SUCCESS))
+    with pytest.raises(docling_extract.ConversionFailed):
+        docling_extract.parse_cached(avis_pdf, tmp_path / "c")
+    assert not (tmp_path / "c").exists() or list((tmp_path / "c").iterdir()) == []
+
+
+def test_interrupted_cache_write_leaves_no_entry(avis_pdf: Path, tmp_path: Path, monkeypatch) -> None:
+    from docling_core.types.doc import DoclingDocument
+
+    from ingest import docling_extract
+
+    def broken_save(self, path, *args, **kwargs):
+        Path(path).write_text("{tronqu", encoding="utf-8")
+        raise OSError("disque plein")
+
+    monkeypatch.setattr(docling_extract, "_convert", lambda pdf: _success())
+    monkeypatch.setattr(DoclingDocument, "save_as_json", broken_save)
+    with pytest.raises(OSError):
+        docling_extract.parse_cached(avis_pdf, tmp_path / "c")
+    assert list((tmp_path / "c").glob("*.json")) == []
+
+
+@pytest.mark.slow
+def test_converts_offline_with_local_artifacts(avis_pdf: Path, entry, tmp_path: Path, monkeypatch) -> None:
+    import os
+
+    from ingest import docling_extract
+
+    if not os.environ.get("DOCLING_ARTIFACTS_PATH"):
+        pytest.skip("lancer après `docling-tools models download -o <dossier>`")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    docling_extract._converter.cache_clear()
+    assert docling_extract.docling_chunks(docling_extract.parse_cached(avis_pdf, tmp_path), entry)

@@ -1,7 +1,10 @@
 """The "after" variant: Docling layout and tables, page-safe chunks, verbatim conclusions."""
 
+import hashlib
+import os
 import unicodedata
 from functools import cache
+from importlib.metadata import version
 from pathlib import Path
 
 from docling_core.types.doc import DoclingDocument, SectionHeaderItem, TableItem, TextItem, TitleItem
@@ -15,30 +18,60 @@ _CONCLUSIONS_MAX = 20_000
 _TABLE_MAX = 4_000
 
 
+class ConversionFailed(Exception):
+    """Docling did not fully convert a PDF: nothing is cached, the document is set aside."""
+
+
+def _table_mode() -> str:
+    mode = (os.getenv("TABLE_MODE") or "fast").strip().lower()
+    if mode not in ("fast", "accurate"):
+        raise ValueError(f"TABLE_MODE must be fast or accurate, not {mode!r}")
+    return mode
+
+
+def conversion_fingerprint() -> str:
+    """Part of the cache key: a new Docling version or option re-converts."""
+    settings = f"{version('docling')}|do_ocr=False|table_mode={_table_mode()}"
+    return hashlib.sha256(settings.encode()).hexdigest()[:12]
+
+
 @cache
 def _converter():
     from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.datamodel.pipeline_options import PdfPipelineOptions, TableFormerMode
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
     # The avis have a text layer: no OCR (its model also fails to load safely under torch>=2.6).
-    options = PdfPipelineOptions(do_ocr=False)
+    artifacts = (os.getenv("DOCLING_ARTIFACTS_PATH") or "").strip() or None
+    options = PdfPipelineOptions(do_ocr=False, artifacts_path=artifacts)
+    options.table_structure_options.mode = (
+        TableFormerMode.ACCURATE if _table_mode() == "accurate" else TableFormerMode.FAST
+    )
     return DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)})
 
 
-def _convert(pdf: Path) -> DoclingDocument:
-    return _converter().convert(pdf).document
+def _convert(pdf: Path):
+    return _converter().convert(pdf, raises_on_error=False)
 
 
 def parse_cached(pdf: Path, cache_dir: Path) -> DoclingDocument:
-    """Parse once per PDF content: the cache key is the file's sha256."""
-    cached = cache_dir / f"{sha256_file(pdf)}.json"
+    """Parse once per PDF content and conversion settings; only full successes are cached."""
+    from docling.datamodel.base_models import ConversionStatus
+
+    cached = cache_dir / f"{sha256_file(pdf)}-{conversion_fingerprint()}.json"
     if cached.exists():
         return DoclingDocument.load_from_json(cached)
-    doc = _convert(pdf)
+    result = _convert(pdf)
+    if result.status != ConversionStatus.SUCCESS:
+        raise ConversionFailed(f"{pdf.name}: conversion {result.status.value}")
     cache_dir.mkdir(parents=True, exist_ok=True)
-    doc.save_as_json(cached)
-    return doc
+    partial = cached.with_name(cached.name + ".tmp")
+    try:
+        result.document.save_as_json(partial)
+        os.replace(partial, cached)  # an interrupted night never leaves a corrupt entry
+    finally:
+        partial.unlink(missing_ok=True)
+    return result.document
 
 
 def _fold(text: str) -> str:

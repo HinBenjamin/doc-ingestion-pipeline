@@ -39,3 +39,9 @@ Les avertissements portent uniquement sur des pages sans morceau :
 - Docling : 23 pages. Les pages en plus sont des pages de figures : en-tête de page seul (écarté par Docling) et parfois une légende, par exemple « Figure 7 : … » (surveillance-contaminants p. 103).
 
 Écart connu : les légendes de figures ne sont pas cherchables dans la variante Docling. À reprendre si une question en dépend (parcourir les `PictureItem` et leurs légendes).
+
+## Phase 2 : cache Docling
+
+- Clé du cache : `<sha256 du PDF>-<empreinte>.json`, l'empreinte couvrant la version de Docling, l'OCR coupé et `TABLE_MODE`. Les fichiers `<sha256>.json` du pilote ne servent plus ; on peut les supprimer.
+- Seule une conversion au statut `SUCCESS` est mise en cache ; l'écriture passe par un fichier temporaire.
+- Hors ligne : `docling-tools models download layout tableformer -o data/models` (669 Mo), puis `DOCLING_ARTIFACTS_PATH=data/models HF_HUB_OFFLINE=1` ; le test lent `test_converts_offline_with_local_artifacts` passe.
