@@ -59,3 +59,20 @@ Jeu de contrôle : 15 tableaux de 8 avis, 67 cellules lues à la main sur le ren
 Choix : **accurate** (défaut du code et de l'image). Coût : la première conversion complète est refaite une fois ; les nuits suivantes ne convertissent que les PDF nouveaux ou modifiés (cache).
 
 Piège de mesure : dans un même processus, Docling garde le premier modèle de tableaux chargé ; une comparaison fast/accurate dans un seul processus mesure deux fois fast. D'où un processus par mode.
+
+## Phase 2 — signalement « Tableau à vérifier sur le PDF »
+
+Règles réglées sur les 5 tableaux « réglage » seulement, puis contrôlées une fois sur les 10 « notation » (`src/ingest/quality.py`, `table_suspect`) :
+
+1. une ligne dont la première cellule a avalé les valeurs (≥ 2 nombres) et dont le reste est surtout vide ;
+2. une colonne de nombres seuls où une cellule contient deux nombres collés ;
+3. la colonne des noms passée à la fin (en-tête « Substance | 2008 … 2020 », lignes « nombres … | nom »).
+
+| Mode | Tableaux faux | Faux non signalés | Justes signalés à tort |
+|---|---:|---:|---:|
+| **accurate (production)** | 1 | **0** | **0** |
+| fast (pour info) | 4 | 2 (Indicateurs p. 40, valproate p. 12, tous deux « notation ») | 0 |
+
+Réglage : la première version (« ligne à moitié vide », « cellule à plusieurs nombres ») signalait à tort 2 tableaux justes sur 5 (une ligne de nourrissons presque vide par nature ; des cellules « 25 IC95 : 19,1-35,1 »). Les règles 1 et 2 ont été resserrées, la règle 3 ajoutée après l'erreur fast du tableau SDHI p. 85 (groupe réglage).
+
+Limite : 15 tableaux, c'est peu. Les erreurs fast montrent des formes que les règles ne voient pas (colonnes décalées d'un cran). Docling signale aussi dans son journal des cellules qu'il « laisse tomber » (`MatchingPostProcessor`) ; ce signal n'est pas encore relié au tableau concerné.

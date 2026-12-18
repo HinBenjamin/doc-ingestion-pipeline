@@ -76,13 +76,40 @@ def test_merged_numbers_in_single_value_column_is_suspect() -> None:
     assert table_suspect(md)
 
 
-def test_half_empty_row_is_suspect() -> None:
+def test_row_collapsed_into_first_cell_is_suspect() -> None:
     from ingest.quality import table_suspect
 
-    assert table_suspect("| a | b | c | d |\n|---|---|---|---|\n| x |  |  |  |\n| 1 | 2 | 3 | 4 |")
+    md = "| Effet | Dose | UF | DJA |\n|---|---|---|---|\n| gain de poids (étude 2 ans) 4,9 100 0,05 |  |  |  |"
+    assert table_suspect(md)
+
+
+def test_sparse_row_with_a_label_is_not_suspect() -> None:
+    from ingest.quality import table_suspect
+
+    md = ("| Groupe | BNM | RNP | LSS | BNM | RNP | BNM | RNP |\n|---|---|---|---|---|---|---|---|\n"
+          "| Nourrissons de moins de 6 mois |  | 350* |  |  | 0,3 |  |  |\n"
+          "| Enfants de 1 à 3 ans | 205 | 250 | 800 | 0,5 | 0,6 | 1,3 | 1,6 |")
+    assert not table_suspect(md)
+
+
+def test_cells_mixing_values_and_text_are_not_suspect() -> None:
+    from ingest.quality import table_suspect
+
+    md = ("| Toxine | DL50 | DMT |\n|---|---|---|\n| PnTX E | 2800 IC95 : 2380-3000 | 600 |\n"
+          "| PnTX F | 25 IC95 : 19,1-35,1 29,9 IC95 : 25-32 | 9,9 |\n| PnTX G | 150 | 75 |")
+    assert not table_suspect(md)
 
 
 def test_clean_table_is_not_suspect() -> None:
     from ingest.quality import table_suspect
 
     assert not table_suspect("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |")
+
+
+def test_label_column_moved_to_the_end_is_suspect() -> None:
+    from ingest.quality import table_suspect
+
+    md = ("| Substance | 2018 | 2019 | 2020 |\n|---|---|---|---|\n"
+          "| - | 66231 | 37009 | Benzovindiflupyr |\n| 665 | 96351 | 65978 | Bixafen |")
+    assert table_suspect(md)
+    assert not table_suspect("| Année | Ventes | Commentaire |\n|---|---|---|\n| 2019 | 12 | stable |\n| 2020 | 15 | hausse |")

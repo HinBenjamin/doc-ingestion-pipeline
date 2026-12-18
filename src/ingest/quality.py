@@ -44,23 +44,35 @@ def _numbers(cell: str) -> int:
     return sum(bool(_NUMBER.fullmatch(token)) for token in cell.split())
 
 
+def _only_numbers(cell: str) -> bool:
+    return bool(cell.split()) and all(_NUMBER.fullmatch(token) for token in cell.split())
+
+
 def table_suspect(markdown: str) -> bool:
-    """A table Docling probably got wrong: two numbers merged in a column of single numbers, or a
-    row more than half empty. shortcut: heuristic tuned on the 5 « reglage » tables of eval/tables.jsonl."""
+    """A table Docling probably got wrong: a row whose values all fell into its first cell, or two
+    numbers merged in a column of single numbers, or the label column moved to the end. shortcut: heuristic tuned on the 5 « reglage »
+    tables of eval/tables.jsonl; retune on new failures."""
     rows = [
         [cell.strip() for cell in line.strip().strip("|").split("|")]
         for line in markdown.splitlines()
         if line.strip().startswith("|") and not re.fullmatch(r"\|?(\s*:?-{3,}:?\s*\|)+\s*", line.strip())
     ]
-    data = rows[1:]
+    header, data = (rows[0], rows[1:]) if rows else ([], [])
+    if data and len(header) > 2 and not _only_numbers(header[0]) and _only_numbers(header[-1]):
+        # « Substance | 2008 … 2020 » above rows « - | 777 … | Benzovindiflupyr »: the label column moved
+        if all(row and (_only_numbers(row[0]) or row[0] in ("-", "")) and row[-1] and not _only_numbers(row[-1])
+               for row in data):
+            return True
     for row in data:
-        if len(row) > 2 and sum(not cell for cell in row) * 2 > len(row):
+        rest = row[1:]
+        if len(rest) >= 2 and _numbers(row[0]) >= 2 and sum(not cell for cell in rest) * 2 > len(rest):
             return True
     width = max((len(row) for row in data), default=0)
     for col in range(1, width):
-        counts = [_numbers(row[col]) for row in data if col < len(row) and row[col]]
-        singles = sum(count == 1 for count in counts)
-        if any(count >= 2 for count in counts) and singles * 2 > len(counts):
+        cells = [row[col] for row in data if col < len(row) and row[col]]
+        merged = sum(_only_numbers(cell) and _numbers(cell) >= 2 for cell in cells)
+        singles = sum(_only_numbers(cell) and _numbers(cell) == 1 for cell in cells)
+        if merged and singles * 2 > len(cells):
             return True
     return False
 
