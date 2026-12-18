@@ -1,8 +1,8 @@
 # Résultats du pilote (17/12/2026)
 
-Corpus : 8 avis ANSES, 1 407 pages. 20 questions validées par Claire Morel (`eval/questions.jsonl`). Mesure : `rag_fast/evals/retrieval_eval.py`, sortie brute dans `reports/eval-pilot.json`.
+Corpus : 8 avis ANSES, 1 407 pages. 21 questions (20 validées par Claire Morel, 1 ajoutée après la revue finale) (`eval/questions.jsonl`). Mesure : `rag_fast/evals/retrieval_eval.py`, sortie brute dans `reports/eval-pilot.json`.
 
-| Corpus | Recall@5 | MRR | Texte (7) | Tableau (5) | Exhaustivité mots-clés (5) | Précision mots-clés | Fuites d'accès (3) |
+| Corpus | Recall@5 | MRR | Texte (7) | Tableau (5) | Exhaustivité mots-clés (6) | Précision mots-clés | Fuites d'accès (3) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | avant (pypdf) | 91,7 % | 0,739 | 100 % | 80 % | **100 %** | 100 % | **0** |
 | après (Docling) | 83,3 % | 0,736 | 85,7 % | 80 % | **100 %** | 100 % | **0** |
@@ -29,3 +29,20 @@ Temps d'une recherche exacte sur `/recherche` (4 431 morceaux, en mémoire) : 5 
   2. reprendre les légendes de figures dans la variante Docling ;
   3. alimenter le pipeline depuis le stockage interne de l'institut (avis récents, notes internes) plutôt que depuis le web.
 - **Variante retenue : Docling**, pour les unités exactes, les tableaux lisibles et les fiches. Le premier passage coûte environ 45 minutes sur ce corpus, puis moins d'une minute depuis le cache.
+
+## Revue finale (18/12/2026)
+
+Les chiffres ci-dessus tiennent compte des corrections suivantes.
+
+Un relecteur neuf a trouvé deux défauts de la recherche exacte, invisibles avec les 20 questions d'origine :
+
+1. **Faux résultats.** Le titre du passage (avis + section) comptait comme du texte. Exemple : « SDHI » renvoyait 1 309 passages, dont 995 sans le mot.
+2. **Pages manquées.** Le « ET » était vérifié par passage, pas par page. Exemple : « boscalid ARfD » manquait 3 pages sur 10 dans le rapport SDHI.
+
+Corrections (rag_fast, `match_all`) :
+- la recherche exacte ne regarde que le texte ;
+- tous les termes doivent figurer sur la même **page**, en ne comptant que les passages visibles par le profil.
+
+Une question piège a été ajoutée : `motcle-06` « perfectible », un mot présent dans des titres de section. Avec l'ancien code, la précision tombait à 86,7 % ; elle est maintenant de 100 %. Après correction, « SDHI » renvoie 314 passages, tous contenant le mot, et « boscalid ARfD » trouve les 10 pages.
+
+Leçon pour la phase 2 : un jeu de test écrit par la personne qui construit l'outil rate ses angles morts. Il faut des questions choisies pour casser l'outil.
