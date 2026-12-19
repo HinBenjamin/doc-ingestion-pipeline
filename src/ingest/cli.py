@@ -33,19 +33,19 @@ class _Item:
     inbox_file: InboxFile | None = None
 
 
-def _items(args: argparse.Namespace) -> tuple[list[_Item], list[str], list[str], dict]:
-    """(items, warnings, global blocking, overrides)."""
+def _items(args: argparse.Namespace) -> tuple[list[_Item], list[str], list[str], dict[str, str], dict]:
+    """(items, warnings, global blocking, ignored PDFs -> reason, overrides)."""
     if args.inbox:
-        files, warnings, blocking = scan_inbox(args.inbox)
+        files, blocking, ignored = scan_inbox(args.inbox)
         overrides, override_warnings = load_overrides(args.inbox)
         items = [_Item(file=f.file, path=f.path, inbox_file=f) for f in files]
-        return items, warnings + override_warnings, blocking, overrides
+        return items, override_warnings, blocking, ignored, overrides
     items = []
     for entry in load_manifest(args.manifest):
         source = SourceInfo(file=entry.file, title=entry.title, saisine=entry.saisine,
                             published_at=entry.published_at, classification=entry.classification)
         items.append(_Item(file=entry.file, path=args.raw / entry.file, source=source))
-    return items, [], [], {}
+    return items, [], [], {}, {}
 
 
 def _extract(args: argparse.Namespace, item: _Item, overrides: dict) -> tuple[list, SourceInfo, str | None, int, list[str]]:
@@ -78,59 +78,72 @@ def _status(published: bool, documents: int, report, warnings: int) -> dict:
 
 def _build(args: argparse.Namespace) -> int:
     with run_lock(args.published):
-        items, warnings, global_blocking, overrides = _items(args)
-        records_by_file: dict[str, list] = {}
-        documents: dict[str, DocumentRecord] = {}
-        all_chunks, stats = [], []
-        for item in items:
-            doc_stats = DocStats(file=item.file)
-            stats.append(doc_stats)
-            try:
-                chunks, source, conclusions, doc_stats.pages, doc_warnings = _extract(args, item, overrides)
-                records_by_file[item.file] = [chunk.to_record() for chunk in chunks]
-                documents[item.file] = DocumentRecord(
-                    file=source.file, title=source.title, saisine=source.saisine,
-                    published_at=source.published_at, classification=source.classification,
-                    conclusions=conclusions or "",
-                )
-            except Exception as exc:  # third-party parsers raise anything: set this PDF aside, keep going
-                doc_stats.error = f"{type(exc).__name__}: {exc}"[:300]
-                print(f"{item.file}: ÉCHEC {doc_stats.error}", file=sys.stderr)
-                continue
-            warnings += doc_warnings
-            doc_stats.chunks = len(chunks)
-            doc_stats.chars = sum(len(chunk.content) for chunk in chunks)
-            doc_stats.conclusions = None if conclusions is None else len(conclusions)
-            all_chunks += chunks
-            print(f"{item.file}: {len(chunks)} morceaux", file=sys.stderr)
+        try:
+            return _build_locked(args)
+        except Exception as exc:  # any failure must show « en échec » on the page, not yesterday's date
+            write_status(args.published, {
+                "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "published": False, "documents": 0, "rejected": [], "warnings": 0,
+                "error": f"{type(exc).__name__}: {exc}"[:300],
+            })
+            raise
 
-        report = check(all_chunks, stats)
-        report.blocking[:0] = global_blocking
-        report.warnings[:0] = warnings
-        kept = [item for item in items if item.file in documents and item.file not in report.rejected]
-        if not kept and not report.blocking:
-            report.blocking.append("aucun document publiable")
-        args.reports.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        report_path = args.reports / f"ingest-{stamp}-{args.variant}.json"
-        report_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"Rapport : {report_path} ({len(report.blocking)} bloquant(s), {len(report.rejected)} écarté(s), "
-              f"{len(report.warnings)} avertissement(s))", file=sys.stderr)
-        for file, reasons in sorted(report.rejected.items()):
-            print(f"ÉCARTÉ {file} : {reasons[0]}", file=sys.stderr)
-        if report.blocking:
-            for message in report.blocking[:20]:
-                print(f"BLOQUANT {message}", file=sys.stderr)
-            write_status(args.published, _status(False, 0, report, len(report.warnings)))
-            return 1  # nothing published: the router keeps serving the previous release
-        release(
-            args.published,
-            [record for item in kept for record in records_by_file[item.file]],
-            [documents[item.file] for item in kept],
-            {item.file: item.path for item in kept},
-        )
-        write_status(args.published, _status(True, len(kept), report, len(report.warnings)))
-        return 0
+
+def _build_locked(args: argparse.Namespace) -> int:
+    items, warnings, global_blocking, ignored, overrides = _items(args)
+    records_by_file: dict[str, list] = {}
+    documents: dict[str, DocumentRecord] = {}
+    all_chunks, stats = [], []
+    for item in items:
+        doc_stats = DocStats(file=item.file)
+        stats.append(doc_stats)
+        try:
+            chunks, source, conclusions, doc_stats.pages, doc_warnings = _extract(args, item, overrides)
+            records_by_file[item.file] = [chunk.to_record() for chunk in chunks]
+            documents[item.file] = DocumentRecord(
+                file=source.file, title=source.title, saisine=source.saisine,
+                published_at=source.published_at, classification=source.classification,
+                conclusions=conclusions or "",
+            )
+        except Exception as exc:  # third-party parsers raise anything: set this PDF aside, keep going
+            doc_stats.error = f"{type(exc).__name__}: {exc}"[:300]
+            print(f"{item.file}: ÉCHEC {doc_stats.error}", file=sys.stderr)
+            continue
+        warnings += doc_warnings
+        doc_stats.chunks = len(chunks)
+        doc_stats.chars = sum(len(chunk.content) for chunk in chunks)
+        doc_stats.conclusions = None if conclusions is None else len(conclusions)
+        all_chunks += chunks
+        print(f"{item.file}: {len(chunks)} morceaux", file=sys.stderr)
+
+    report = check(all_chunks, stats)
+    report.blocking[:0] = global_blocking
+    report.warnings[:0] = warnings
+    report.rejected.update({path: [reason] for path, reason in ignored.items()})
+    kept = [item for item in items if item.file in documents and item.file not in report.rejected]
+    if not kept and not report.blocking:
+        report.blocking.append("aucun document publiable")
+    args.reports.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    report_path = args.reports / f"ingest-{stamp}-{args.variant}.json"
+    report_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Rapport : {report_path} ({len(report.blocking)} bloquant(s), {len(report.rejected)} écarté(s), "
+          f"{len(report.warnings)} avertissement(s))", file=sys.stderr)
+    for file, reasons in sorted(report.rejected.items()):
+        print(f"ÉCARTÉ {file} : {reasons[0]}", file=sys.stderr)
+    if report.blocking:
+        for message in report.blocking[:20]:
+            print(f"BLOQUANT {message}", file=sys.stderr)
+        write_status(args.published, _status(False, 0, report, len(report.warnings)))
+        return 1  # nothing published: the router keeps serving the previous release
+    release(
+        args.published,
+        [record for item in kept for record in records_by_file[item.file]],
+        [documents[item.file] for item in kept],
+        {item.file: item.path for item in kept},
+    )
+    write_status(args.published, _status(True, len(kept), report, len(report.warnings)))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

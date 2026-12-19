@@ -16,17 +16,34 @@ def test_scan_reads_three_levels_and_ignores_others(tmp_path: Path) -> None:
         _pdf(tmp_path / level / f"{level}.pdf")
     _pdf(tmp_path / "perdu.pdf")
     _pdf(tmp_path / "brouillon" / "x.pdf")
-    files, warnings, blocking = scan_inbox(tmp_path)
+    files, blocking, ignored = scan_inbox(tmp_path)
     assert {(f.file, f.classification) for f in files} == {
         ("public.pdf", "public"), ("interne.pdf", "interne"), ("admin.pdf", "admin")
     }
-    assert len(warnings) == 2 and blocking == []
+    assert sorted(ignored) == ["brouillon/x.pdf", "perdu.pdf"] and blocking == []
+
+
+def test_names_with_same_identifier_are_blocking(tmp_path: Path) -> None:
+    _pdf(tmp_path / "public" / "Avis 2023.pdf")
+    _pdf(tmp_path / "interne" / "avis_2023.pdf")
+    assert scan_inbox(tmp_path)[1] == [
+        "Avis 2023.pdf, avis_2023.pdf : noms trop proches (même identifiant « avis-2023 »), renommer l'un d'eux"
+    ]
+
+
+def test_unreadable_level_folder_is_blocking(tmp_path: Path) -> None:
+    _pdf(tmp_path / "interne" / "a.pdf")
+    (tmp_path / "interne").chmod(0)
+    try:
+        assert scan_inbox(tmp_path)[1] == ["interne/ : dossier illisible"]
+    finally:
+        (tmp_path / "interne").chmod(0o755)
 
 
 def test_same_name_in_two_levels_is_blocking(tmp_path: Path) -> None:
     for level in ("public", "interne"):
         _pdf(tmp_path / level / "avis.pdf")
-    assert scan_inbox(tmp_path)[2] == ["avis.pdf : présent dans plusieurs niveaux (interne, public)"]
+    assert scan_inbox(tmp_path)[1] == ["avis.pdf : présent dans plusieurs niveaux (interne, public)"]
 
 
 def test_inbox_accepts_spaced_accented_name(tmp_path: Path) -> None:

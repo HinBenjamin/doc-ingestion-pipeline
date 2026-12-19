@@ -1,11 +1,12 @@
 """The shared folder: inbox/public, inbox/interne, inbox/admin. The subfolder is the access level."""
 
 import csv
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from ingest.contract import Classification, bare_file_name
+from ingest.contract import Classification, bare_file_name, slugify
 
 LEVELS: tuple[Classification, ...] = ("public", "interne", "admin")
 OVERRIDES_FILE = "metadonnees.csv"
@@ -20,36 +21,43 @@ class InboxFile:
     classification: Classification
 
 
-def scan_inbox(inbox: Path) -> tuple[list[InboxFile], list[str], list[str]]:
-    """(files, warnings, blocking). A PDF outside the three level folders is ignored and reported."""
+def scan_inbox(inbox: Path) -> tuple[list[InboxFile], list[str], dict[str, str]]:
+    """(files, blocking, ignored: path -> reason). A PDF outside the three level folders is ignored: the
+    status line counts it as not integrated, so nobody believes it is searchable."""
     if not inbox.is_dir():
         raise ValueError(f"boîte de dépôt introuvable : {inbox}")
     files: list[InboxFile] = []
-    warnings: list[str] = []
-    levels_by_name: dict[str, list[str]] = {}
+    ignored: dict[str, str] = {}
+    # rglob skips unreadable folders silently: a level would vanish from the corpus unnoticed
+    blocking = [f"{level}/ : dossier illisible" for level in LEVELS
+                if (inbox / level).is_dir() and not os.access(inbox / level, os.R_OK | os.X_OK)]
+    by_slug: dict[str, list[tuple[str, str]]] = {}
     for path in sorted(inbox.rglob("*")):
         if not path.is_file() or path.suffix.lower() != ".pdf":
             continue
         relative = path.relative_to(inbox).as_posix()
         level = path.parent.name if path.parent.parent == inbox else None
         if level not in LEVELS:
-            warnings.append(f"{relative} : ignoré (hors public/, interne/, admin/)")
+            ignored[relative] = "ignoré : à déposer directement dans public/, interne/ ou admin/"
             continue
         try:
             name = bare_file_name(path.name)
         except ValueError:
             name = ""
         if not name or len(name) > _NAME_MAX:
-            warnings.append(f"{relative} : ignoré (nom de fichier invalide ou trop long)")
+            ignored[relative] = "ignoré : nom de fichier invalide ou trop long"
             continue
-        levels_by_name.setdefault(name, []).append(level)
+        by_slug.setdefault(slugify(name), []).append((name, level))
         files.append(InboxFile(file=name, path=path, classification=level))
-    blocking = [
-        f"{name} : présent dans plusieurs niveaux ({', '.join(sorted(levels))})"
-        for name, levels in sorted(levels_by_name.items())
-        if len(levels) > 1
-    ]
-    return files, warnings, blocking
+    for slug, entries in sorted(by_slug.items()):  # the slug is the doc_id prefix: it must be unique
+        names = sorted({name for name, _ in entries})
+        if len(entries) < 2:
+            continue
+        if len(names) == 1:
+            blocking.append(f"{names[0]} : présent dans plusieurs niveaux ({', '.join(sorted(l for _, l in entries))})")
+        else:
+            blocking.append(f"{', '.join(names)} : noms trop proches (même identifiant « {slug} »), renommer l'un d'eux")
+    return files, blocking, ignored
 
 
 def load_overrides(inbox: Path) -> tuple[dict[str, dict[str, str]], list[str]]:

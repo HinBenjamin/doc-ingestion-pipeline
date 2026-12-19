@@ -60,7 +60,9 @@ def release(
     write_jsonl(documents, building / "documents.jsonl")
     (building / "pdf").mkdir(parents=True, exist_ok=True)
     for file, source in pdfs.items():
-        shutil.copy2(source, building / "pdf" / file)
+        target = building / "pdf" / file
+        shutil.copyfile(source, target)
+        target.chmod(0o644)  # the API runs under another uid: never inherit the share's restrictions
     os.replace(building, final)
     link = root / "current.tmp"
     link.unlink(missing_ok=True)

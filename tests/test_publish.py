@@ -151,3 +151,34 @@ def test_metadata_read_from_pdf_reaches_the_fiche(tmp_path: Path, conversions) -
     assert _build(inbox, root, tmp_path) == 0
     [fiche] = _jsonl(root / "current" / "documents.jsonl")
     assert DocumentRecord(**fiche).published_at == "2023-11-17" and fiche["classification"] == "admin"
+
+
+def _status(root: Path) -> dict:
+    return json.loads((root / "status.json").read_text(encoding="utf-8"))
+
+
+def test_ignored_pdf_is_counted_as_not_integrated(tmp_path: Path, conversions) -> None:
+    _put(tmp_path / "in", "public", "a.pdf")
+    _put(tmp_path / "in", "public/2024", "b.pdf")
+    assert _build(tmp_path / "in", tmp_path / "pub", tmp_path) == 0
+    assert [item["file"] for item in _status(tmp_path / "pub")["rejected"]] == ["public/2024/b.pdf"]
+
+
+def test_published_pdf_is_readable_by_the_api(tmp_path: Path) -> None:
+    pdf = _put(tmp_path / "in", "interne", "a.pdf")
+    pdf.chmod(0o600)  # the share restricts interne/: the API runs under another uid
+    final = release(tmp_path / "pub", [_record(1)], [], {"a.pdf": pdf}, stamp="20261219-020000")
+    assert (final / "pdf" / "a.pdf").stat().st_mode & 0o777 == 0o644
+
+
+def test_unexpected_failure_marks_status_failed(tmp_path: Path, conversions, monkeypatch) -> None:
+    import ingest.cli
+
+    def full_disk(*args, **kwargs):
+        raise OSError("plus de place sur le disque")
+
+    _put(tmp_path / "in", "public", "a.pdf")
+    monkeypatch.setattr(ingest.cli, "release", full_disk)
+    assert _build(tmp_path / "in", tmp_path / "pub", tmp_path) == 2
+    status = _status(tmp_path / "pub")
+    assert status["published"] is False and "plus de place" in status["error"]
