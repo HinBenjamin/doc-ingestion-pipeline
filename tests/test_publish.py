@@ -182,3 +182,15 @@ def test_unexpected_failure_marks_status_failed(tmp_path: Path, conversions, mon
     assert _build(tmp_path / "in", tmp_path / "pub", tmp_path) == 2
     status = _status(tmp_path / "pub")
     assert status["published"] is False and "plus de place" in status["error"]
+
+
+def test_rejected_files_carry_their_level(tmp_path: Path, conversions) -> None:
+    # The router shows a rejected name only to roles allowed to read its folder; unknown folder = admin.
+    _put(tmp_path / "in", "public", "a.pdf")
+    _put(tmp_path / "in", "interne", "casse.pdf")
+    _put(tmp_path / "in", "public/2024", "b.pdf")
+    _put(tmp_path / "in", ".", "racine.pdf")
+    assert _build(tmp_path / "in", tmp_path / "pub", tmp_path) == 0
+    assert {item["file"]: item["level"] for item in _status(tmp_path / "pub")["rejected"]} == {
+        "casse.pdf": "interne", "public/2024/b.pdf": "public", "racine.pdf": "admin",
+    }

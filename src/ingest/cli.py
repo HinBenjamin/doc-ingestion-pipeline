@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ingest.contract import DocumentRecord, SourceInfo
 from ingest.fetch import fetch_all
-from ingest.inbox import InboxFile, load_overrides, scan_inbox
+from ingest.inbox import LEVELS, InboxFile, load_overrides, scan_inbox
 from ingest.manifest import load_manifest
 from ingest.metadata import describe
 from ingest.publish import AlreadyRunning, release, run_lock, write_status
@@ -66,12 +66,22 @@ def _extract(args: argparse.Namespace, item: _Item, overrides: dict) -> tuple[li
     return docling_chunks(doc, source), source, extract_conclusions(doc), len(doc.pages), warnings
 
 
-def _status(published: bool, documents: int, report, warnings: int) -> dict:
+def _level(file: str, items: list[_Item]) -> str:
+    """Access level of a rejected file: its item's, else its folder's; unknown folder = admin (hide when unsure)."""
+    for item in items:
+        if item.file == file:
+            return item.inbox_file.classification if item.inbox_file else item.source.classification
+    folder, separator, _ = file.partition("/")
+    return folder if separator and folder in LEVELS else "admin"
+
+
+def _status(published: bool, documents: int, report, warnings: int, items: list[_Item]) -> dict:
     return {
         "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "published": published,
         "documents": documents,
-        "rejected": [{"file": file, "reason": "; ".join(reasons)[:300]} for file, reasons in sorted(report.rejected.items())],
+        "rejected": [{"file": file, "level": _level(file, items), "reason": "; ".join(reasons)[:300]}
+                     for file, reasons in sorted(report.rejected.items())],
         "warnings": warnings,
     }
 
@@ -134,7 +144,7 @@ def _build_locked(args: argparse.Namespace) -> int:
     if report.blocking:
         for message in report.blocking[:20]:
             print(f"BLOQUANT {message}", file=sys.stderr)
-        write_status(args.published, _status(False, 0, report, len(report.warnings)))
+        write_status(args.published, _status(False, 0, report, len(report.warnings), items))
         return 1  # nothing published: the router keeps serving the previous release
     release(
         args.published,
@@ -142,7 +152,7 @@ def _build_locked(args: argparse.Namespace) -> int:
         [documents[item.file] for item in kept],
         {item.file: item.path for item in kept},
     )
-    write_status(args.published, _status(True, len(kept), report, len(report.warnings)))
+    write_status(args.published, _status(True, len(kept), report, len(report.warnings), items))
     return 0
 
 
