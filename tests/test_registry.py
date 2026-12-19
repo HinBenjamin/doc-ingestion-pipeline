@@ -109,3 +109,16 @@ def test_cas_corrected_between_versions_is_not_a_change(tmp_path: Path) -> None:
     _sc(tmp_path, "2026-03-11", [("N-nitroso-N-methyl-1-naphthylmethylamine", "18", "296760-88-8")])
     build = build_registry(tmp_path, previous=None)
     assert build.changes == [] and len({v.cle for v in build.values}) == 1
+
+
+def test_cell_with_two_names_links_through_either(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-ethylisopropylamine (NEIPA)", "26.5", "16339-04-1"),
+                                 ("N-nitroso-desalkyl-quetiapine (NDAQ)", "400")])
+    _fda(tmp_path, "2026-09-24", [("N-nitroso-isopropylethylamine (NIPEA) or N-nitroso-ethylisopropylamine (NEIPA)", "26.5 ng/day"),
+                                  ("N-nitroso-norquetiapine aka N-nitroso-desalkylquetiapine (NDAQ)", "400 ng/day")])
+    values = build_registry(tmp_path, previous=None).values
+    keys = {(v.source, v.cle) for v in values}
+    assert {cle for source, cle in keys if source == "SC"} == {cle for source, cle in keys if source == "FDA"}
+    fda = next(v for v in values if v.source == "FDA" and "NIPEA" in v.substance)
+    assert fda.substance == "N-nitroso-isopropylethylamine (NIPEA) or N-nitroso-ethylisopropylamine"  # shown verbatim
+    assert fda.autres_noms == ["NEIPA", "N-nitroso-isopropylethylamine", "NIPEA", "N-nitroso-ethylisopropylamine"]

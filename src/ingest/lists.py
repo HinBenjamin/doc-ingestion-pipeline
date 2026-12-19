@@ -92,6 +92,16 @@ def split_acronym(name: str) -> tuple[str, str]:
     return name[: match.start()].strip(), match.group(1)
 
 
+_TWO_NAMES = re.compile(r"\s+(?:or|aka)\s+", re.I)
+
+
+def alternative_names(name: str) -> list[tuple[str, str]]:
+    """The (name, acronym) pairs a cell gives side by side: "A (NIPEA) or B" -> [("A", "NIPEA"), ("B", "")];
+    [] for a single name. Read from the cell's own words (FDA writes "aka" and "or"), never guessed."""
+    parts = _TWO_NAMES.split(name)
+    return [split_acronym(part) for part in parts] if len(parts) > 1 else []
+
+
 def fold_name(text: str) -> str:
     """Lower case, no accents, spaces or punctuation, no final acronym; separators between digits become
     "," so that 1,2- and 12- stay apart."""
