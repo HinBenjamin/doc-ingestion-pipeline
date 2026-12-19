@@ -76,3 +76,26 @@ Règles réglées sur les 5 tableaux « réglage » seulement, puis contrôlées
 Réglage : la première version (« ligne à moitié vide », « cellule à plusieurs nombres ») signalait à tort 2 tableaux justes sur 5 (une ligne de nourrissons presque vide par nature ; des cellules « 25 IC95 : 19,1-35,1 »). Les règles 1 et 2 ont été resserrées, la règle 3 ajoutée après l'erreur fast du tableau SDHI p. 85 (groupe réglage).
 
 Limite : 15 tableaux, c'est peu. Les erreurs fast montrent des formes que les règles ne voient pas (colonnes décalées d'un cran). Docling signale aussi dans son journal des cellules qu'il « laisse tomber » (`MatchingPostProcessor`) ; ce signal n'est pas encore relié au tableau concerné.
+
+## Phase 2 — mesures finales (19/12/2026)
+
+Corpus : les 39 avis du dossier partagé, mode accurate, règles de signalement réglées (release `20261219-110659`, 14 626 passages, 0 PDF écarté). Questions : `eval/questions.jsonl`, 30 questions (24 du pilote et de l'étape 1, 3 pièges écrits par un agent qui n'a lu ni le code ni le plan, 3 RBAC). Mesure : `evals/retrieval_eval.py` du routeur et `eval/tables_eval.py`.
+
+| Cible (conception §5.6) | Résultat | |
+|---|---|---|
+| Exhaustivité mots-clés | 100 % (11 questions) | atteinte |
+| Précision mots-clés | 100 % | atteinte |
+| Fuites RBAC | 0/3 | atteinte |
+| Tableaux faux non signalés (groupe « notation ») | 0 ; cellules exactes 41/43, seul faux : Indicateurs p. 40, signalé | atteinte |
+| Groupe « réglage », pour info | 24/24, 0 faux | |
+
+Mise à jour nocturne depuis le cache (rien de nouveau) : **1 min 33 s** pour 39 avis. Première conversion complète en accurate : 21:09 → 11:05, environ 14 h, mais le CPU était partagé une bonne partie du temps avec l'essai Docker de bout en bout ; à remesurer sur le serveur.
+
+Signalements : 211 passages « Tableau à vérifier sur le PDF », dans 16 avis sur 39.
+
+Ce que la mesure à blanc sur le corpus fast a trouvé (exhaustivité 90,6 % avant correction) :
+
+1. **Mots coupés en fin de ligne** (`prostatectomie`, piège 1) : dans les cellules de tableau, Docling rend « prostatecto- mie » (environ 390 cas en cellules, 104 en texte, sur les 39 avis). Corrigé dans le routeur : l'index ajoute « prostatectomie » et « prostatecto-mie » pour chaque « x- y », et l'extrait surligne le mot coupé. Le texte affiché ne change pas.
+2. **Erreurs de la clé** : `Toxocara canis` p. 15 (« canis » n'y est que dans « mécanismes » ; ma recherche de pages cherchait des sous-chaînes) ; `Xylella Corse` p. 30, 34, 35, 41 (« Xylella » n'y est que dans l'en-tête courant, que Docling retire ; le corps écrit « X. fastidiosa »). Pages retirées de la clé. Limite expliquée dans le guide de la veille : chercher aussi la forme abrégée (`fastidiosa Corse` retrouve p. 30 et 41).
+
+Recherche classée (Recall@5, chemin des questions en langage naturel, coupé en production faute de clé de modèle) : accurate 81,2 %, fast 87,5 %. Écart : `tableau-02` (DJA du dichloropropane-1,2) porte sur le tableau Indicateurs p. 40 ; en fast, Docling ne le voyait pas comme un tableau et le texte se classait 1er ; en accurate, c'est un gros passage aux lignes fusionnées, signalé, qui sort du top 30. La recherche par mots-clés, elle, le trouve. Pas une cible de la phase 2 ; à revoir si le chemin LLM est rouvert.

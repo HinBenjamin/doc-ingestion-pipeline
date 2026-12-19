@@ -45,3 +45,9 @@ Les avertissements portent uniquement sur des pages sans morceau :
 - Clé du cache : `<sha256 du PDF>-<empreinte>.json`, l'empreinte couvrant la version de Docling, l'OCR coupé et `TABLE_MODE`. Les fichiers `<sha256>.json` du pilote ne servent plus ; on peut les supprimer.
 - Seule une conversion au statut `SUCCESS` est mise en cache ; l'écriture passe par un fichier temporaire.
 - Hors ligne : `docling-tools models download layout tableformer -o data/models` (669 Mo), puis `DOCLING_ARTIFACTS_PATH=data/models HF_HUB_OFFLINE=1` ; le test lent `test_converts_offline_with_local_artifacts` passe.
+
+## Phase 2 : mots coupés, en-têtes, abréviations
+
+- Docling recolle un mot coupé en fin de ligne avec un trait d'union et une espace : « biochi- mique », « gastro- intestinaux ». Impossible de savoir sans dictionnaire si le trait d'union est une coupure de syllabe ou celui d'un mot composé ; le routeur indexe donc les deux formes recollées, sans toucher au texte.
+- Les en-têtes et pieds de page courants sont rangés par Docling hors du corps (`furniture`) et ne sont pas dans le corpus. Un mot présent seulement dans l'en-tête (« Lutte contre Xylella fastidiosa ») ne rend pas la page trouvable. Choix gardé : sinon chaque page de l'avis répond au nom de l'avis.
+- Les abréviations latines (« X. fastidiosa ») ne sont pas développées.
