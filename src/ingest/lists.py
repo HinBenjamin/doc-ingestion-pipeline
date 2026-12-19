@@ -29,6 +29,25 @@ class ListFile:
 
 
 @dataclass(frozen=True)
+class ListRow:
+    """One line of an official list, as its reader found it (texts verbatim)."""
+
+    name: str
+    acronym: str
+    origin: str
+    cas: str
+    valeur: str
+    unite: str
+    precision: str
+    extrait: str
+    row_date: str = ""
+
+
+class UnreadableList(Exception):
+    """A list file its reader cannot read: the message is the reason shown, the file is set aside."""
+
+
+@dataclass(frozen=True)
 class NameRow:
     """Names that designate one molecule, with its CAS number if known ("" otherwise)."""
 

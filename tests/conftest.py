@@ -52,3 +52,30 @@ def entry() -> ManifestEntry:
 @pytest.fixture
 def avis_pdf(tmp_path: Path) -> Path:
     return make_avis_pdf(tmp_path / "avis.pdf")
+
+
+SC_HEADERS = ["Date most recently published (YYYY-MM-DD)", "Related drug substance",
+              "N-nitrosamine (and acronym, if available)", "Chemical structure", "CAS RN", "CPCA category",
+              "AI limit (ng/day)"]
+
+
+def make_sc_xlsx(path: Path, headers: list[str], rows: list[list], title_rows: int = 1) -> Path:
+    """A Health Canada appendix: a few title lines, the header row, then the rows."""
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    for n in range(title_rows):
+        sheet.append([f"Appendix 1 (titre {n + 1})"])
+    sheet.append(headers)
+    for row in rows:
+        sheet.append(row)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    book.save(path)
+    return path
+
+
+def make_sc_version(inbox: Path, version: str, rows: list[tuple]) -> Path:
+    """inbox/listes/sc/<version>-x.xlsx; each row is (name, AI value[, CAS])."""
+    lines = [[version, "", row[0], None, row[2] if len(row) > 2 else "", "", row[1]] for row in rows]
+    return make_sc_xlsx(inbox / "listes" / "sc" / f"{version}-x.xlsx", SC_HEADERS, lines)
