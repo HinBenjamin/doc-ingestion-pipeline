@@ -54,9 +54,10 @@ def avis_pdf(tmp_path: Path) -> Path:
     return make_avis_pdf(tmp_path / "avis.pdf")
 
 
-SC_HEADERS = ["Date most recently published (YYYY-MM-DD)", "Related drug substance",
-              "N-nitrosamine (and acronym, if available)", "Chemical structure", "CAS RN", "CPCA category",
-              "AI limit (ng/day)"]
+# verbatim from the real appendix-1.xlsx (version 2026-03-11), line breaks included
+SC_HEADERS = ["Date Most Recently Published\n(YYYY-MM-DD)", "Related Drug Substance",
+              "N-nitrosamine (and acronym, if available)", "Chemical Structure", "CAS RN \n(if available)", "CPCA Category",
+              "AI Limit\n(ng/day)*"]
 
 
 def make_sc_xlsx(path: Path, headers: list[str], rows: list[list], title_rows: int = 1) -> Path:

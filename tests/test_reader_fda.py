@@ -48,3 +48,24 @@ def test_page_without_table_1_is_unreadable(tmp_path: Path) -> None:
 
 def test_revision_table(tmp_path: Path) -> None:
     assert read_fda_revisions(_page(tmp_path, SYNTH)) == [FdaRevision("30", "N-nitroso-foo", "Added", "2026-09-24")]
+
+
+def test_unit_from_header_when_cell_has_none(tmp_path: Path) -> None:
+    page = _page(tmp_path, SYNTH.replace("<h2>Table 9.", """<h2>Table 2: FDA Recommended AI Limits</h2><table><thead><tr>
+<th>Nitrosamine Name</th><th>Source</th><th>Recommended AI Limit (ng/day)</th><th>Surrogate</th><th>Date Added to Table</th></tr></thead>
+<tbody><tr><td>N-nitroso-desmethyl-diltiazem</td><td>Diltiazem</td><td>100</td><td>x</td><td>3/11/2026</td></tr></tbody></table><h2>Table 9."""))
+    row = next(r for r in read_fda(page)[0] if r.name == "N-nitroso-desmethyl-diltiazem")
+    assert (row.valeur, row.unite, row.precision) == ("100", "ng/day", "valeur propre à la substance")
+
+
+def test_real_extract_reads_every_kept_row() -> None:
+    page = Path(__file__).parent / "fixtures" / "fda-extrait.html"
+    rows, warnings = read_fda(page)
+    assert len(rows) == 15  # 5 rows from each of tables 1, 2 and 3
+    assert all(r.name and r.valeur[:1].isdigit() and r.unite == "ng/day" for r in rows)
+    assert sum("provisoire" in r.precision for r in rows) == 5
+    assert sum("propre à la substance" in r.precision for r in rows) == 5
+    assert warnings == ["tableau inconnu ignoré : « Table 4: Recommended Implementation Timelines »",
+                        "tableau inconnu ignoré : « Table 5: Recommended Analytical Testing Methods »"]
+    revisions = read_fda_revisions(page)
+    assert revisions and all(r.date for r in revisions)

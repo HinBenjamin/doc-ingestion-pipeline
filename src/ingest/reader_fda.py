@@ -14,6 +14,8 @@ FDA_URL = ("https://www.fda.gov/regulatory-information/search-fda-guidance-docum
 FDA_TABLES = {"1": "", "2": "valeur propre à la substance", "3": "provisoire"}
 _TABLE_NUMBER = re.compile(r"^Table\s+(\d+)\b", re.I)
 _VALUE = re.compile(r"^\s*([\d.,\s]+?)\s*([nµu]?g/day)\b\s*(.*)$", re.I)
+_BARE_VALUE = re.compile(r"^\s*(\d[\d.,\s]*?)\s*([*†‡#]*)\s*$")
+_HEADER_UNIT = re.compile(r"\(([nµu]?g/day)\)", re.I)
 _TITLE_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "caption"}
 
 
@@ -88,6 +90,7 @@ def _rows(table: list[list[str]], label: str) -> list[ListRow]:
     name_at, origin_at = _column(header, "nitrosamine name"), _column(header, "source")
     category_at, value_at = _column(header, "potency category"), _column(header, "ai limit")
     cell = lambda row, at: row[at] if at is not None and at < len(row) else ""  # noqa: E731
+    header_unit = _HEADER_UNIT.search(cell(header, value_at))  # Table 2 writes "100", the unit is in the header
     rows: list[ListRow] = []
     for row in table[header_at + 1:]:
         if not cell(row, name_at) or value_at is None:
@@ -95,8 +98,13 @@ def _rows(table: list[list[str]], label: str) -> list[ListRow]:
         name, acronym = split_acronym(cell(row, name_at))
         origin = cell(row, origin_at)
         match = _VALUE.match(cell(row, value_at))
-        valeur, unite, note = (match.group(1).strip(), match.group(2), match.group(3).strip()) if match \
-            else (cell(row, value_at), "", "")
+        bare = _BARE_VALUE.match(cell(row, value_at)) if header_unit and not match else None
+        if match:
+            valeur, unite, note = match.group(1).strip(), match.group(2), match.group(3).strip()
+        elif bare:
+            valeur, unite, note = bare.group(1).strip(), header_unit.group(1), bare.group(2)
+        else:
+            valeur, unite, note = cell(row, value_at), "", ""
         precision = [f"catégorie {cell(row, category_at)}"] if cell(row, category_at) else []
         precision += [label] if label else []
         precision += ["marque #"] if "#" in origin else []

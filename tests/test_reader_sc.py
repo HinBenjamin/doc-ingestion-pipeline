@@ -32,8 +32,8 @@ def test_unknown_column_is_reported(tmp_path: Path) -> None:
 
 
 def test_missing_column_makes_file_unreadable(tmp_path: Path) -> None:
-    path = make_sc_xlsx(tmp_path / "sc.xlsx", [h for h in SC_HEADERS if h != "AI limit (ng/day)"], [["2026-03-11"]])
-    with pytest.raises(UnreadableList, match="colonne « AI limit \\(ng/day\\) » absente"):
+    path = make_sc_xlsx(tmp_path / "sc.xlsx", SC_HEADERS[:-1], [["2026-03-11"]])
+    with pytest.raises(UnreadableList, match="colonne « AI Limit \\(ng/day\\) » absente"):
         read_health_canada(path)
 
 
@@ -47,3 +47,20 @@ def test_broken_file_is_unreadable(tmp_path: Path) -> None:
     (tmp_path / "sc.xlsx").write_bytes(b"pas un xlsx")
     with pytest.raises(UnreadableList, match="fichier Excel illisible"):
         read_health_canada(tmp_path / "sc.xlsx")
+
+
+def test_real_layout_header_after_title_lines_and_not_applicable_marks(tmp_path: Path) -> None:
+    from datetime import datetime
+
+    path = make_sc_xlsx(tmp_path / "sc.xlsx", SC_HEADERS, [
+        [datetime(2026, 3, 11), "Labetalol", "N-nitroso-labetalol", None, "2820170-74-7", "―", "1500***"],
+        [datetime(2026, 3, 11), "Folic acid", "N-nitroso-folic acid", None, "26360-21-4", "―", "**"],
+        [datetime(2024, 12, 11), "―", "N-nitroso-x", None, "_", "4", "1500^"],
+        [datetime(2019, 10, 2), "―", "N-nitroso-dimethylamine (NDMA)", None, "62-75-9", "―", 96]], title_rows=20)
+    rows, warnings = read_health_canada(path)
+    assert warnings == []
+    assert [(r.name, r.origin, r.cas, r.valeur, r.precision, r.row_date) for r in rows] == [
+        ("N-nitroso-labetalol", "Labetalol", "2820170-74-7", "1500", "note ***", "2026-03-11"),
+        ("N-nitroso-folic acid", "Folic acid", "26360-21-4", "**", "", "2026-03-11"),
+        ("N-nitroso-x", "", "", "1500", "catégorie 4 · note ^", "2024-12-11"),
+        ("N-nitroso-dimethylamine", "", "62-75-9", "96", "", "2019-10-02")]
