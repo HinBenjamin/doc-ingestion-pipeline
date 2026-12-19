@@ -12,7 +12,8 @@ from ingest.fetch import fetch_all
 from ingest.inbox import LEVELS, InboxFile, load_overrides, scan_inbox
 from ingest.manifest import load_manifest
 from ingest.metadata import describe
-from ingest.publish import AlreadyRunning, release, run_lock, write_status
+from ingest.publish import AlreadyRunning, previous_values, release, run_lock, write_status
+from ingest.registry import RegistryBuild, build_registry
 from ingest.quality import DocStats, check
 
 
@@ -75,7 +76,7 @@ def _level(file: str, items: list[_Item]) -> str:
     return folder if separator and folder in LEVELS else "admin"
 
 
-def _status(published: bool, documents: int, report, warnings: int, items: list[_Item]) -> dict:
+def _status(published: bool, documents: int, report, warnings: int, items: list[_Item], registry: RegistryBuild) -> dict:
     return {
         "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "published": published,
@@ -83,6 +84,7 @@ def _status(published: bool, documents: int, report, warnings: int, items: list[
         "rejected": [{"file": file, "level": _level(file, items), "reason": "; ".join(reasons)[:300]}
                      for file, reasons in sorted(report.rejected.items())],
         "warnings": warnings,
+        "rejected_lists": [{"file": file, "reason": reason[:300]} for file, reason in sorted(registry.rejected.items())],
     }
 
 
@@ -93,7 +95,7 @@ def _build(args: argparse.Namespace) -> int:
         except Exception as exc:  # any failure must show « en échec » on the page, not yesterday's date
             write_status(args.published, {
                 "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-                "published": False, "documents": 0, "rejected": [], "warnings": 0,
+                "published": False, "documents": 0, "rejected": [], "warnings": 0, "rejected_lists": [],
                 "error": f"{type(exc).__name__}: {exc}"[:300],
             })
             raise
@@ -126,12 +128,13 @@ def _build_locked(args: argparse.Namespace) -> int:
         all_chunks += chunks
         print(f"{item.file}: {len(chunks)} morceaux", file=sys.stderr)
 
+    registry = build_registry(args.inbox, previous_values(args.published)) if args.inbox else RegistryBuild()
     report = check(all_chunks, stats)
     report.blocking[:0] = global_blocking
-    report.warnings[:0] = warnings
+    report.warnings[:0] = warnings + registry.warnings
     report.rejected.update({path: [reason] for path, reason in ignored.items()})
     kept = [item for item in items if item.file in documents and item.file not in report.rejected]
-    if not kept and not report.blocking:
+    if not kept and (items or not registry.values) and not report.blocking:  # lists alone may be published
         report.blocking.append("aucun document publiable")
     args.reports.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -144,15 +147,17 @@ def _build_locked(args: argparse.Namespace) -> int:
     if report.blocking:
         for message in report.blocking[:20]:
             print(f"BLOQUANT {message}", file=sys.stderr)
-        write_status(args.published, _status(False, 0, report, len(report.warnings), items))
+        write_status(args.published, _status(False, 0, report, len(report.warnings), items, registry))
         return 1  # nothing published: the router keeps serving the previous release
     release(
         args.published,
         [record for item in kept for record in records_by_file[item.file]],
         [documents[item.file] for item in kept],
         {item.file: item.path for item in kept},
+        values=registry.values,
+        changes=registry.changes,
     )
-    write_status(args.published, _status(True, len(kept), report, len(report.warnings), items))
+    write_status(args.published, _status(True, len(kept), report, len(report.warnings), items, registry))
     return 0
 
 
