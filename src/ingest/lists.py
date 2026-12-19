@@ -1,0 +1,151 @@
+"""Official lists deposited by hand: <inbox>/listes/<source>/<AAAA-MM-JJ>-<name>.<ext>, one version per file.
+
+Also the matching key: the same nitrosamine is recognised across lists by its folded full name or its
+CAS number, never by resemblance and never by an acronym (two lists may give one acronym to two molecules).
+"""
+
+import csv
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from ingest.contract import ValueSource
+from ingest.inbox import LISTS_DIR
+
+SOURCE_FOLDERS: dict[str, ValueSource] = {"sc": "SC", "fda": "FDA"}
+ALIASES_FILE = "nitrosamines.csv"
+_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+_ACRONYM = re.compile(r"\s*\(([A-Z0-9-]{2,12})\)\s*$")
+
+
+@dataclass(frozen=True)
+class ListFile:
+    source: ValueSource
+    version: str
+    path: Path
+    relative: str
+
+
+@dataclass(frozen=True)
+class NameRow:
+    """Names that designate one molecule, with its CAS number if known ("" otherwise)."""
+
+    names: tuple[str, ...]
+    cas: str
+
+
+def scan_lists(inbox: Path) -> tuple[list[ListFile], dict[str, str]]:
+    """(files by source then version, set aside: relative path -> reason)."""
+    files: list[ListFile] = []
+    ignored: dict[str, str] = {}
+    seen: set[tuple[str, str]] = set()
+    root = inbox / LISTS_DIR
+    for path in sorted(p for p in root.glob("*/*") if p.is_file()) if root.is_dir() else []:
+        relative = path.relative_to(inbox).as_posix()
+        folder = path.parent.name
+        source = SOURCE_FOLDERS.get(folder)
+        if source is None:
+            ignored[relative] = f"mis de côté : source inconnue « {folder} »"
+            continue
+        match = _DATED.match(path.name)
+        try:
+            version = date.fromisoformat(match.group(1)).isoformat() if match else ""
+        except ValueError:
+            version = ""
+        if not version:
+            ignored[relative] = "mis de côté : le nom doit commencer par la date de la version (AAAA-MM-JJ)"
+            continue
+        if (source, version) in seen:
+            ignored[relative] = f"mis de côté : une autre version de {folder} porte la même date"
+            continue
+        seen.add((source, version))
+        files.append(ListFile(source=source, version=version, path=path, relative=relative))
+    return sorted(files, key=lambda f: (f.source, f.version)), ignored
+
+
+def split_acronym(name: str) -> tuple[str, str]:
+    """("N-nitrosodimethylamine (NDMA)") -> ("N-nitrosodimethylamine", "NDMA")."""
+    match = _ACRONYM.search(name)
+    if not match:
+        return name.strip(), ""
+    return name[: match.start()].strip(), match.group(1)
+
+
+def fold_name(text: str) -> str:
+    """Lower case, no accents, spaces or punctuation, no final acronym; separators between digits become
+    "," so that 1,2- and 12- stay apart."""
+    ascii_text = unicodedata.normalize("NFKD", split_acronym(text)[0]).encode("ascii", "ignore").decode().lower()
+    ascii_text = re.sub(r"(?<=\d)[^a-z0-9](?=\d)", ",", ascii_text)
+    return re.sub(r"[^a-z0-9,]", "", ascii_text)
+
+
+def load_aliases(inbox: Path) -> tuple[list[NameRow], list[str]]:
+    """nitrosamines.csv (nom,cas,autres_noms; autres_noms separated by ';'), kept by the regulatory team."""
+    path = inbox / ALIASES_FILE
+    if not path.exists():
+        return [], []
+    rows: list[NameRow] = []
+    warnings: list[str] = []
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        for line_number, row in enumerate(csv.DictReader(handle), start=2):
+            name = (row.get("nom") or "").strip()
+            if not name:
+                warnings.append(f"{ALIASES_FILE} ligne {line_number} : colonne « nom » vide")
+                continue
+            others = [n.strip() for n in (row.get("autres_noms") or "").split(";") if n.strip()]
+            rows.append(NameRow(names=(name, *others), cas=(row.get("cas") or "").strip()))
+    return rows, warnings
+
+
+class KeyResolver:
+    """Groups names linked by a shared CAS number or by the alias file; a group with two CAS numbers is a
+    conflict and is not merged through its names."""
+
+    def __init__(self, rows: list[NameRow]) -> None:
+        self.warnings: list[str] = []
+        parent: dict[str, str] = {}
+
+        def find(node: str) -> str:
+            parent.setdefault(node, node)
+            while parent[node] != node:
+                parent[node] = parent[parent[node]]
+                node = parent[node]
+            return node
+
+        def union(a: str, b: str) -> None:
+            parent[find(a)] = find(b)
+
+        def nodes(row: NameRow) -> list[str]:
+            names = [f"nom:{fold_name(n)}" for n in row.names if fold_name(n)]
+            return names + ([f"cas:{row.cas}"] if row.cas else [])
+
+        for row in rows:
+            linked = nodes(row)
+            for node in linked:
+                find(node)
+            for other in linked[1:]:
+                union(linked[0], other)
+        groups: dict[str, set[str]] = {}
+        for node in list(parent):
+            groups.setdefault(find(node), set()).add(node)
+        self._key: dict[str, str] = {}
+        for members in groups.values():
+            cas = sorted(m for m in members if m.startswith("cas:"))
+            names = sorted(m for m in members if m.startswith("nom:"))
+            if len(cas) > 1:  # conflict: each name stands alone, an explicit CAS still keys its own row
+                for name in names:
+                    self._key[name] = name
+                    self.warnings.append(f"« {name[4:]} » : deux numéros CAS ({', '.join(c[4:] for c in cas)}), "
+                                         "rapprochement par le nom seul")
+                continue
+            key = cas[0] if cas else names[0]
+            for member in members:
+                self._key[member] = key
+
+    def key(self, name: str, cas: str) -> str:
+        if cas:
+            return f"cas:{cas}"
+        node = f"nom:{fold_name(name)}"
+        return self._key.get(node, node)

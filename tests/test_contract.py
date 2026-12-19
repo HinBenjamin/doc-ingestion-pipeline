@@ -75,3 +75,20 @@ def test_record_warning_defaults_to_none() -> None:
     record = CorpusRecord(doc_id="a-p1-c1", title="A", classification="public", content="x",
                           source="a.pdf#page=1", updated_at="2023")
     assert record.model_dump()["warning"] is None
+
+
+_VALUE = dict(
+    substance="N-nitrosodimethylamine", cle="cas:62-75-9", type="AI", valeur="96", unite="ng/day",
+    source="SC", version="2026-03-11", fichier="2026-03-11-appendix-1.xlsx", classification="public",
+    etat="tableau_officiel", extrait="N-nitrosodimethylamine (NDMA) | 62-75-9 | 96",
+)
+
+
+def test_value_record_rejects_unknown_state_and_bad_version() -> None:
+    from ingest.contract import ValueRecord
+
+    assert ValueRecord(**_VALUE).valeur == "96"
+    with pytest.raises(ValidationError):
+        ValueRecord(**{**_VALUE, "etat": "peut-etre"})
+    with pytest.raises(ValidationError):
+        ValueRecord(**{**_VALUE, "version": "24/09/2026"})
