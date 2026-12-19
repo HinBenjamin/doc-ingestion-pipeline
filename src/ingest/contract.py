@@ -109,7 +109,7 @@ class ChangeRecord(BaseModel):
     source: ValueSource
     version: str = Field(pattern=_ISO_DAY)
     version_avant: str = Field(pattern=_ISO_DAY)
-    genre: Literal["ajout", "retrait", "valeur", "precision"]
+    genre: Literal["ajout", "retrait", "valeur", "precision", "origine"]
     avant: str = Field(default="", max_length=300)
     apres: str = Field(default="", max_length=300)
     classification: Classification

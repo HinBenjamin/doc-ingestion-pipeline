@@ -34,12 +34,14 @@ def test_acronym_never_links_two_rows() -> None:
     assert keys.key("N-nitroso-a", "") != keys.key("N-nitroso-b", "")
 
 
-def test_name_with_two_cas_is_not_merged() -> None:
-    keys = KeyResolver([NameRow(("X-nitroso",), "1-1-1"), NameRow(("X nitroso",), "2-2-2"), NameRow(("X-Nitroso",), "")])
-    assert keys.key("X-nitroso", "1-1-1") == "cas:1-1-1"
-    assert keys.key("X nitroso", "2-2-2") == "cas:2-2-2"
-    assert keys.key("X-Nitroso", "") == "nom:xnitroso"
-    assert keys.warnings == ["« xnitroso » : deux numéros CAS (1-1-1, 2-2-2), rapprochement par le nom seul"]
+def test_name_with_two_cas_is_keyed_by_name_alone() -> None:
+    # Health Canada corrected a CAS typo between two versions (269760-88-8 -> 296760-88-8): one molecule, one key
+    keys = KeyResolver([NameRow(("X-nitroso",), "1-1-1"), NameRow(("X nitroso",), "2-2-2"), NameRow(("X-Nitroso",), ""),
+                        NameRow(("Y-nitroso",), "1-1-1")])
+    assert keys.key("X-nitroso", "1-1-1") == keys.key("X nitroso", "2-2-2") == keys.key("X-Nitroso", "") == "nom:xnitroso"
+    assert keys.key("Y-nitroso", "1-1-1") == "nom:ynitroso"  # never merged through the disputed CAS
+    assert keys.warnings == ["« xnitroso » : deux numéros CAS (1-1-1, 2-2-2), rapprochement par le nom seul",
+                             "« ynitroso » : deux numéros CAS (1-1-1, 2-2-2), rapprochement par le nom seul"]
 
 
 def test_alias_file_links_names(tmp_path: Path) -> None:

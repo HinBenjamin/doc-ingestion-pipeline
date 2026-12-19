@@ -150,12 +150,14 @@ class KeyResolver:
         for node in list(parent):
             groups.setdefault(find(node), set()).add(node)
         self._key: dict[str, str] = {}
+        self._disputed: set[str] = set()  # names seen with two CAS numbers: keyed by the name alone
         for members in groups.values():
             cas = sorted(m for m in members if m.startswith("cas:"))
             names = sorted(m for m in members if m.startswith("nom:"))
-            if len(cas) > 1:  # conflict: each name stands alone, an explicit CAS still keys its own row
+            if len(cas) > 1:  # conflict (often a CAS typo corrected between versions): each name stands alone
                 for name in names:
                     self._key[name] = name
+                    self._disputed.add(name)
                     self.warnings.append(f"« {name[4:]} » : deux numéros CAS ({', '.join(c[4:] for c in cas)}), "
                                          "rapprochement par le nom seul")
                 continue
@@ -164,7 +166,7 @@ class KeyResolver:
                 self._key[member] = key
 
     def key(self, name: str, cas: str) -> str:
-        if cas:
-            return f"cas:{cas}"
         node = f"nom:{fold_name(name)}"
+        if cas and node not in self._disputed:
+            return f"cas:{cas}"
         return self._key.get(node, node)

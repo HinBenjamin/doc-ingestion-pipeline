@@ -73,12 +73,15 @@ def diff_versions(old: list[ValueRecord], new: list[ValueRecord], nouveau: bool)
             genre = "valeur"
         elif {v.precision for v in before} != {v.precision for v in after}:
             genre = "precision"
+        elif {v.origine for v in before} != {v.origine for v in after}:  # same limit, listed for another drug
+            genre = "origine"
         else:
             continue
         sample = (after or before)[0]
+        shown = (lambda rows: "; ".join(sorted({v.origine for v in rows}))[:300]) if genre == "origine" else _shown
         changes.append(ChangeRecord(
             cle=cle, substance=sample.substance, source=sample.source, version=new[0].version,
-            version_avant=old[0].version, genre=genre, avant=_shown(before), apres=_shown(after),
+            version_avant=old[0].version, genre=genre, avant=shown(before), apres=shown(after),
             classification=sample.classification, fichier=new[0].fichier, nouveau=nouveau,
         ))
     return changes

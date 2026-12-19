@@ -95,3 +95,17 @@ def test_value_without_number_is_to_be_checked(tmp_path: Path) -> None:
     _sc(tmp_path, "2026-03-11", [("N-nitroso-y", "See footnote")])
     value = build_registry(tmp_path, previous=None).values[0]
     assert (value.etat, value.raison) == ("a_verifier", "valeur sans nombre")
+
+
+def test_new_row_for_another_origin_is_an_origin_change(tmp_path: Path) -> None:
+    _sc(tmp_path, "2024-12-11", [("N-nitroso-a", "400", "1-1-1", "Hydroxyzine")])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "400", "1-1-1", "Quetiapine"), ("N-nitroso-a", "400", "1-1-1", "Hydroxyzine")])
+    assert [(c.genre, c.avant, c.apres) for c in build_registry(tmp_path, previous=None).changes] == [
+        ("origine", "Hydroxyzine", "Hydroxyzine; Quetiapine")]
+
+
+def test_cas_corrected_between_versions_is_not_a_change(tmp_path: Path) -> None:
+    _sc(tmp_path, "2024-12-11", [("N-nitroso-N-methyl-1-naphthylmethylamine", "18", "269760-88-8")])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-N-methyl-1-naphthylmethylamine", "18", "296760-88-8")])
+    build = build_registry(tmp_path, previous=None)
+    assert build.changes == [] and len({v.cle for v in build.values}) == 1

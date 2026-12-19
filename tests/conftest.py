@@ -77,6 +77,7 @@ def make_sc_xlsx(path: Path, headers: list[str], rows: list[list], title_rows: i
 
 
 def make_sc_version(inbox: Path, version: str, rows: list[tuple]) -> Path:
-    """inbox/listes/sc/<version>-x.xlsx; each row is (name, AI value[, CAS])."""
-    lines = [[version, "", row[0], None, row[2] if len(row) > 2 else "", "", row[1]] for row in rows]
+    """inbox/listes/sc/<version>-x.xlsx; each row is (name, AI value[, CAS[, related drug substance]])."""
+    lines = [[version, row[3] if len(row) > 3 else "", row[0], None, row[2] if len(row) > 2 else "", "", row[1]]
+             for row in rows]
     return make_sc_xlsx(inbox / "listes" / "sc" / f"{version}-x.xlsx", SC_HEADERS, lines)

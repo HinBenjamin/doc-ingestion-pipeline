@@ -24,6 +24,11 @@ def test_revision_outside_deposited_range_is_not_counted() -> None:
     assert revisions_found([FdaRevision("3", "N-nitroso-x", "Added", "2024-01-01")], [], "2026-03-19", "2026-09-24") == (0, [])
 
 
+def test_revision_on_multiple_substances_is_not_counted() -> None:
+    footnotes = FdaRevision("30", "Multiple", "Added footnotes to tables 1 and 2.", "2026-09-24")
+    assert revisions_found([footnotes], [], "2026-03-19", "2026-09-24") == (0, [])
+
+
 def _key(tmp_path: Path, lines: list[dict]) -> Path:
     path = tmp_path / "key.jsonl"
     path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")

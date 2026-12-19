@@ -26,8 +26,8 @@ def revisions_found(revisions: list[FdaRevision], changes: list[Change], first: 
     deposited = sorted(set(versions) | {last})
     found, missed = 0, []
     for revision in revisions:
-        if not revision.date or not first < revision.date <= last:
-            continue
+        if not revision.date or not first < revision.date <= last or revision.name.strip().lower() == "multiple":
+            continue  # "Multiple": footnotes, durations, statements — no single substance to look for
         target = next(v for v in deposited if v >= revision.date)
         if ("FDA", fold_name(revision.name), target) in changes:
             found += 1
@@ -63,6 +63,9 @@ def main(argv: list[str] | None = None) -> int:
         found, missed = revisions_found(revisions, changes, fda[0].version, fda[-1].version, [f.version for f in fda])
         expected += found + len(missed)
         missed_lines += [f"FDA révision {r.revision} ({r.date}) : {r.name} — {r.change}" for r in missed]
+        for r in revisions:
+            if r.name.strip().lower() == "multiple" and fda[0].version < r.date <= fda[-1].version:
+                print(f"  non comptée (plusieurs substances) : FDA révision {r.revision} ({r.date}) — {r.change[:160]}")
         deposited = [f.version for f in fda]
         for r in revisions:
             if r.date and fda[0].version < r.date <= fda[-1].version:
