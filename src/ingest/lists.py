@@ -58,6 +58,7 @@ class NameRow:
 
     names: tuple[str, ...]
     cas: str
+    smiles: str = ""  # identical formula text links two versions of one list; never a key by itself
 
 
 def scan_lists(inbox: Path) -> tuple[list[ListFile], dict[str, str]]:
@@ -164,7 +165,7 @@ class KeyResolver:
 
         def nodes(row: NameRow) -> list[str]:
             names = [f"nom:{fold_name(n)}" for n in row.names if fold_name(n)]
-            return names + ([f"cas:{row.cas}"] if row.cas else [])
+            return names + ([f"cas:{row.cas}"] if row.cas else []) + ([f"smi:{row.smiles}"] if row.smiles else [])
 
         for row in rows:
             linked = nodes(row)

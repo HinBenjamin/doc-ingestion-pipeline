@@ -4,18 +4,21 @@ A file that cannot be read, or a version that lost more than 10 % of the rows of
 aside: its source keeps its last good version, and a failed reading never shows up as « 40 retraits ».
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingest.contract import ChangeRecord, ValueRecord, parse_number
 from ingest.lists import (ALIASES_FILE, KeyResolver, ListFile, ListRow, NameRow, UnreadableList, alternative_names, load_aliases,
                           scan_lists)
+from ingest.reader_ema import EMA_URL, read_ema
 from ingest.reader_fda import FDA_URL, read_fda
 from ingest.reader_sc import SC_URL, read_health_canada
 
-READERS = {("SC", ".xlsx"): read_health_canada, ("FDA", ".html"): read_fda, ("FDA", ".htm"): read_fda}
-URLS = {"SC": SC_URL, "FDA": FDA_URL}
+READERS = {("SC", ".xlsx"): read_health_canada, ("FDA", ".html"): read_fda, ("FDA", ".htm"): read_fda,
+           ("EMA", ".xlsx"): read_ema}
+URLS = {"SC": SC_URL, "FDA": FDA_URL, "EMA": EMA_URL}
+HINT_TAIL = " (même médicament d'origine, même limite) : vérifier"
 
 
 @dataclass
@@ -35,17 +38,21 @@ def _read(file: ListFile) -> tuple[list[ListRow], list[str]]:
 
 def _record(file: ListFile, row: ListRow, keys: KeyResolver) -> ValueRecord:
     number = parse_number(row.valeur, file.source)
-    doubts = ["valeur sans nombre"] if number is None else []
+    if not row.valeur:
+        doubts = ["case vide dans la liste"]
+    else:  # a verdict (EMA « NMI ») is copied from the list: no number, no doubt
+        doubts = ["valeur sans nombre"] if number is None and not row.verdict else []
     if keys.disputed_cas(row.name):
         doubts.append(f"deux numéros CAS publiés pour ce nom : {', '.join(keys.disputed_cas(row.name))}")
     return ValueRecord(
         substance=row.name[:200], cle=keys.key(row.name, row.cas)[:120], type="AI", valeur=row.valeur or "(vide)",
         unite=row.unite, precision=row.precision[:300], source=file.source, version=file.version,
         fichier=file.path.name, lien=URLS.get(file.source, ""), classification="public",
-        etat="tableau_officiel" if number is not None else "a_verifier",
+        etat="tableau_officiel" if number is not None or row.verdict else "a_verifier",
         raison=" ; ".join(doubts)[:200], extrait=(row.extrait or row.name)[:2000],
         cas=row.cas[:20],
-        autres_noms=[n for n in (row.acronym, *(n for pair in alternative_names(row.name) for n in pair)) if n],
+        autres_noms=list(dict.fromkeys(n for n in (row.acronym, *row.acronyms, *(n for pair in alternative_names(row.name)
+                                                                                  for n in pair), *row.synonyms) if n)),
         origine=row.origin[:200],
     )
 
@@ -69,7 +76,7 @@ def diff_versions(old: list[ValueRecord], new: list[ValueRecord], nouveau: bool)
         numbers = [(parse_number(v.valeur, v.source), v) for v in rows]
         return {(v.valeur if n is None else n, "".join(v.unite.lower().split())) for n, v in numbers}
 
-    changes: list[ChangeRecord] = []
+    entries: list[tuple[ChangeRecord, list[ValueRecord]]] = []  # each change with the rows it concerns
     for cle, (before, after) in sorted(by_key.items()):
         if before and not after:
             genre = "retrait"
@@ -85,11 +92,35 @@ def diff_versions(old: list[ValueRecord], new: list[ValueRecord], nouveau: bool)
             continue
         sample = (after or before)[0]
         shown = (lambda rows: "; ".join(sorted({v.origine for v in rows}))[:300]) if genre == "origine" else _shown
-        changes.append(ChangeRecord(
+        entries.append((ChangeRecord(
             cle=cle, substance=sample.substance, source=sample.source, version=new[0].version,
             version_avant=old[0].version, genre=genre, avant=shown(before), apres=shown(after),
             classification=sample.classification, fichier=new[0].fichier, nouveau=nouveau,
-        ))
+        ), before or after))
+    return _rename_hints(entries, figures)
+
+
+def _rename_hints(entries: list[tuple[ChangeRecord, list[ValueRecord]]], figures) -> list[ChangeRecord]:
+    """A row gone and a row added in the same version, for the same drug and with the same limit, may be one
+    renamed: both changes say so. Nothing is merged: the names stay two substances."""
+    def origins(rows: list[ValueRecord]) -> set[str]:
+        return {v.origine for v in rows} - {""}
+
+    candidates: dict[int, list[str]] = defaultdict(list)
+    for i, (gone, gone_rows) in enumerate(entries):
+        for j, (added, added_rows) in enumerate(entries):
+            if (gone.genre == "retrait" and added.genre == "ajout" and origins(gone_rows)
+                    and origins(gone_rows) == origins(added_rows) and figures(gone_rows) == figures(added_rows)):
+                candidates[i].append(added.substance)
+                candidates[j].append(gone.substance)
+    changes = []
+    for i, (change, _) in enumerate(entries):
+        if i in candidates:
+            quoted = " » ou « ".join(sorted(candidates[i])[:3])
+            note = (f"peut-être renommée en « {quoted} »" if change.genre == "retrait"
+                    else f"peut-être l'ancienne « {quoted} » renommée") + HINT_TAIL
+            change = change.model_copy(update={"note": note[:200]})
+        changes.append(change)
     return changes
 
 
@@ -121,8 +152,12 @@ def build_registry(inbox: Path, previous: list[ValueRecord] | None) -> RegistryB
     except UnreadableList as exc:  # the team's file is set aside like a list; the night goes on
         build.rejected[ALIASES_FILE] = str(exc)
         aliases, alias_warnings = [], []
-    # full names only: an acronym never links two rows
-    names = [NameRow((row.name, *(n for n, _ in alternative_names(row.name))), row.cas) for _, rows in accepted for row in rows]
+    # full names only: an acronym never links two rows; a formula shared by two rows of one version links nothing
+    names: list[NameRow] = []
+    for _, rows in accepted:
+        shared = Counter(row.smiles for row in rows if row.smiles)
+        names += [NameRow((row.name, *(n for n, _ in alternative_names(row.name)), *row.synonyms), row.cas,
+                          smiles=row.smiles if shared[row.smiles] == 1 else "") for row in rows]
     keys = KeyResolver(names + aliases)
     build.warnings += alias_warnings + keys.warnings
     known = {(v.source, v.fichier) for v in previous or []}

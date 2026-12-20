@@ -116,3 +116,13 @@ def test_scan_reads_ema_folder(tmp_path: Path) -> None:
     (folder / "2026-10-01-ema.xlsx").write_bytes(b"x")
     files, ignored = scan_lists(tmp_path)
     assert [(f.source, f.version) for f in files] == [("EMA", "2026-10-01")] and ignored == {}
+
+
+def test_identical_smiles_links_two_names() -> None:
+    keys = KeyResolver([NameRow(("A-nitroso",), "", smiles="CCN(C)N=O"), NameRow(("B-nitroso",), "", smiles="CCN(C)N=O")])
+    assert keys.key("A-nitroso", "") == keys.key("B-nitroso", "")
+
+
+def test_empty_smiles_never_links() -> None:  # Review Focus 2
+    keys = KeyResolver([NameRow(("A-nitroso",), "", smiles=""), NameRow(("B-nitroso",), "", smiles="")])
+    assert keys.key("A-nitroso", "") != keys.key("B-nitroso", "")

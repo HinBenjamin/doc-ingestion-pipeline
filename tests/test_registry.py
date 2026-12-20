@@ -130,3 +130,84 @@ def test_unreadable_alias_file_is_set_aside_and_night_goes_on(tmp_path: Path) ->
     (tmp_path / "nitrosamines.csv").write_text("name,cas\nx,\n", encoding="utf-8")
     build = build_registry(tmp_path, previous=None)
     assert build.rejected == {"nitrosamines.csv": "colonnes attendues : nom,cas,autres_noms"} and len(build.values) == 1
+
+
+from conftest import make_ema_version as _ema  # noqa: E402
+from ingest.reader_ema import EMA_URL  # noqa: E402
+
+HINT_TAIL = " (même médicament d'origine, même limite) : vérifier"
+
+
+def test_ema_values_are_official_with_their_link(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-a", "ai": 400}])
+    value = build_registry(tmp_path, previous=None).values[0]
+    assert (value.source, value.lien, value.etat, value.valeur, value.unite) == ("EMA", EMA_URL, "tableau_officiel", "400", "ng/day")
+
+
+def test_nmi_is_official_without_doubt_and_empty_cell_is_flagged(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-ramipril", "ai": "NMI"}, {"name": "N-nitroso-olaparib-x", "ai": None}])
+    values = build_registry(tmp_path, previous=None).values
+    assert [(v.valeur, v.etat, v.raison) for v in values] == [
+        ("NMI", "tableau_officiel", ""), ("(vide)", "a_verifier", "case vide dans la liste")]
+
+
+def test_limit_becoming_nmi_is_a_value_change(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-06-01", [{"name": "N-nitroso-folic acid", "ai": 1500}])
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-folic acid", "ai": "NMI"}])
+    changes = build_registry(tmp_path, previous=None).changes
+    assert [(c.genre, c.avant.split(" (")[0], c.apres.split(" (")[0]) for c in changes] == [("valeur", "1500 ng/day", "NMI")]
+
+
+def test_rename_with_same_smiles_is_not_a_change(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-06-01", [{"name": "N-nitroso-desbutyldronedarone", "ai": 400, "smiles": "CCCCN(N=O)CCC"}])
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-desbutyldronedaron+B97:B139e", "ai": 400, "smiles": "CCCCN(N=O)CCC"}])
+    build = build_registry(tmp_path, previous=None)
+    assert build.changes == [] and len({v.cle for v in build.values}) == 1
+
+
+def test_smiles_shared_inside_one_version_does_not_merge(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-pseudoephedrine/ N-nitrosoephedrine", "ai": 1500,
+                                   "smiles": "CC(N(C)N=O)C(O)c1ccccc1"}])
+    assert len({v.cle for v in build_registry(tmp_path, previous=None).values}) == 2
+
+
+def test_ema_synonym_links_to_another_agency_but_acronym_does_not(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-10-01", [
+        {"name": "N-nitroso-aryl piperazine", "ai": 400, "synonym": "N-nitroso-desalkyl-quetiapine/ NDAQ"},
+        {"name": "4-(methylnitrosamino)-1-(3-pyridyl)-1-butanone", "ai": 100, "synonym": "NNK"}])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-desalkyl-quetiapine", "400"), ("NNK", "100")])
+    cle = {v.substance: v.cle for v in build_registry(tmp_path, previous=None).values}
+    assert cle["N-nitroso-aryl piperazine"] == cle["N-nitroso-desalkyl-quetiapine"]
+    assert cle["4-(methylnitrosamino)-1-(3-pyridyl)-1-butanone"] != cle["NNK"]
+
+
+def test_rename_hint_on_both_sides(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-06-01", [{"name": "N-deshydroxyethyl-N-nitroso dasatinib", "ai": 400, "source": "Dasatinib"}])
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-N-deshydroxyethyl-dasatinib", "ai": 400, "source": "Dasatinib"}])
+    notes = {c.genre: c.note for c in build_registry(tmp_path, previous=None).changes}
+    assert notes == {
+        "retrait": "peut-être renommée en « N-nitroso-N-deshydroxyethyl-dasatinib »" + HINT_TAIL,
+        "ajout": "peut-être l'ancienne « N-deshydroxyethyl-N-nitroso dasatinib » renommée" + HINT_TAIL}
+
+
+def test_no_rename_hint_without_same_origin_and_limit(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-06-01", [{"name": "N-nitroso-x", "ai": 400, "source": "Dasatinib"}, {"name": "N-nitroso-p", "ai": 400}])
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-y", "ai": 1500, "source": "Dasatinib"}, {"name": "N-nitroso-q", "ai": 400}])
+    changes = build_registry(tmp_path, previous=None).changes
+    assert len(changes) == 4 and {c.note for c in changes} == {""}
+
+
+def test_rename_hint_names_every_candidate_up_to_three(tmp_path: Path) -> None:  # Review Focus 3
+    old = [{"name": f"Mirabegron old {n}", "ai": 400, "source": "Mirabegron"} for n in "AB"]
+    _ema(tmp_path, "2026-06-01", old)
+    _ema(tmp_path, "2026-10-01", [{"name": f"Mirabegron new {n}", "ai": 400, "source": "Mirabegron"} for n in "CD"])
+    build = build_registry(tmp_path, previous=None)
+    retraits = [c.note for c in build.changes if c.genre == "retrait"]
+    assert retraits == ["peut-être renommée en « Mirabegron new C » ou « Mirabegron new D »" + HINT_TAIL] * 2
+    assert len({v.cle for v in build.values}) == 4
+
+    other = tmp_path / "quatre"
+    _ema(other, "2026-06-01", old)
+    _ema(other, "2026-10-01", [{"name": f"Mirabegron new {n}", "ai": 400, "source": "Mirabegron"} for n in "CDEF"])
+    retraits = [c.note for c in build_registry(other, previous=None).changes if c.genre == "retrait"]
+    assert retraits[0] == "peut-être renommée en « Mirabegron new C » ou « Mirabegron new D » ou « Mirabegron new E »" + HINT_TAIL
