@@ -108,3 +108,11 @@ def test_scan_skips_system_and_lock_files(tmp_path: Path) -> None:
         (folder / name).write_bytes(b"x")
     files, ignored = scan_lists(tmp_path)
     assert [f.relative for f in files] == ["listes/sc/2026-03-11-x.xlsx"] and ignored == {}
+
+
+def test_scan_reads_ema_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "listes" / "ema"
+    folder.mkdir(parents=True)
+    (folder / "2026-10-01-ema.xlsx").write_bytes(b"x")
+    files, ignored = scan_lists(tmp_path)
+    assert [(f.source, f.version) for f in files] == [("EMA", "2026-10-01")] and ignored == {}

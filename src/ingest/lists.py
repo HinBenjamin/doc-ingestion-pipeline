@@ -15,7 +15,7 @@ from pathlib import Path
 from ingest.contract import ValueSource
 from ingest.inbox import LISTS_DIR
 
-SOURCE_FOLDERS: dict[str, ValueSource] = {"sc": "SC", "fda": "FDA"}
+SOURCE_FOLDERS: dict[str, ValueSource] = {"sc": "SC", "fda": "FDA", "ema": "EMA"}
 ALIASES_FILE = "nitrosamines.csv"
 _DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 _ACRONYM = re.compile(r"\s*\(([A-Z0-9-]{2,12})\)\s*$")
@@ -42,6 +42,10 @@ class ListRow:
     precision: str
     extrait: str
     row_date: str = ""
+    smiles: str = ""  # structure formula as the list writes it (EMA): links versions only when identical
+    synonyms: tuple[str, ...] = ()  # full names published by the agency: they link like the name
+    acronyms: tuple[str, ...] = ()  # for search only: an acronym never links two rows
+    verdict: bool = False  # a word the agency writes instead of a number (EMA « NMI »): copied, not a doubt
 
 
 class UnreadableList(Exception):
