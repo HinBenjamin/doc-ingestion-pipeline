@@ -10,6 +10,7 @@ from ingest.contract import Classification, bare_file_name, slugify
 
 LEVELS: tuple[Classification, ...] = ("public", "interne", "admin")
 OVERRIDES_FILE = "metadonnees.csv"
+LISTS_DIR = "listes"
 _NAME_MAX = 200
 _ISO_DATE = re.compile(r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
 
@@ -36,6 +37,8 @@ def scan_inbox(inbox: Path) -> tuple[list[InboxFile], list[str], dict[str, str]]
         if not path.is_file() or path.suffix.lower() != ".pdf":
             continue
         relative = path.relative_to(inbox).as_posix()
+        if relative.startswith(f"{LISTS_DIR}/"):  # official lists: read by ingest.lists, not avis
+            continue
         level = path.parent.name if path.parent.parent == inbox else None
         if level not in LEVELS:
             ignored[relative] = "ignoré : à déposer directement dans public/, interne/ ou admin/"

@@ -9,6 +9,7 @@ from ingest import docling_extract
 from ingest.cli import main
 from ingest.contract import CorpusRecord, DocumentRecord
 from ingest.publish import release, run_lock
+from conftest import make_sc_version as _sc
 
 
 class _Result:
@@ -194,3 +195,41 @@ def test_rejected_files_carry_their_level(tmp_path: Path, conversions) -> None:
     assert {item["file"]: item["level"] for item in _status(tmp_path / "pub")["rejected"]} == {
         "casse.pdf": "interne", "public/2024/b.pdf": "public", "racine.pdf": "admin",
     }
+
+
+def test_inbox_with_only_lists_publishes_values_and_empty_corpus(tmp_path: Path, conversions) -> None:
+    inbox = tmp_path / "inbox"
+    _sc(inbox, "2026-03-11", [("N-nitroso-a", "100")])
+    assert _build(inbox, tmp_path / "pub", tmp_path) == 0
+    current = tmp_path / "pub" / "current"
+    assert _jsonl(current / "corpus.jsonl") == []
+    assert len(_jsonl(current / "valeurs.jsonl")) == 1
+    assert _jsonl(current / "changements.jsonl") == []
+
+
+def test_all_pdfs_rejected_still_blocks_even_with_lists(tmp_path: Path, conversions) -> None:
+    inbox = tmp_path / "inbox"
+    _put(inbox, "public", "casse.pdf")
+    _sc(inbox, "2026-03-11", [("N-nitroso-a", "100")])
+    assert _build(inbox, tmp_path / "pub", tmp_path) == 1
+    assert not (tmp_path / "pub" / "current").exists()
+
+
+def test_unreadable_list_is_reported_in_status(tmp_path: Path, conversions) -> None:
+    inbox = tmp_path / "inbox"
+    _put(inbox, "public", "a.pdf")
+    (inbox / "listes/fda").mkdir(parents=True)
+    (inbox / "listes/fda/fda.html").write_text("x")
+    _build(inbox, tmp_path / "pub", tmp_path)
+    status = json.loads((tmp_path / "pub" / "status.json").read_text(encoding="utf-8"))
+    assert status["rejected_lists"] == [{"file": "listes/fda/fda.html",
+                                         "reason": "mis de côté : le nom doit commencer par la date de la version (AAAA-MM-JJ)"}]
+
+
+def test_second_night_marks_newly_deposited_version_as_new(tmp_path: Path, conversions) -> None:
+    inbox, pub = tmp_path / "inbox", tmp_path / "pub"
+    _sc(inbox, "2026-01-10", [("N-nitroso-a", "100")])
+    _build(inbox, pub, tmp_path)
+    _sc(inbox, "2026-03-11", [("N-nitroso-a", "400")])
+    _build(inbox, pub, tmp_path)
+    assert [(c["genre"], c["nouveau"]) for c in _jsonl(pub / "current" / "changements.jsonl")] == [("valeur", True)]

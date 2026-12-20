@@ -99,3 +99,38 @@ Ce que la mesure à blanc sur le corpus fast a trouvé (exhaustivité 90,6 % ava
 2. **Erreurs de la clé** : `Toxocara canis` p. 15 (« canis » n'y est que dans « mécanismes » ; ma recherche de pages cherchait des sous-chaînes) ; `Xylella Corse` p. 30, 34, 35, 41 (« Xylella » n'y est que dans l'en-tête courant, que Docling retire ; le corps écrit « X. fastidiosa »). Pages retirées de la clé. Limite expliquée dans le guide de la veille : chercher aussi la forme abrégée (`fastidiosa Corse` retrouve p. 30 et 41).
 
 Recherche classée (Recall@5, chemin des questions en langage naturel, coupé en production faute de clé de modèle) : accurate 81,2 %, fast 87,5 %. Écart : `tableau-02` (DJA du dichloropropane-1,2) porte sur le tableau Indicateurs p. 40 ; en fast, Docling ne le voyait pas comme un tableau et le texte se classait 1er ; en accurate, c'est un gros passage aux lignes fusionnées, signalé, qui sort du top 30. La recherche par mots-clés, elle, le trouve. Pas une cible de la phase 2 ; à revoir si le chemin LLM est rouvert.
+
+## Phase 3a : registre nitrosamines (20/12/2026)
+
+Listes déposées (provenance dans `eval/LISEZMOI.md`) : Santé Canada 2024-12-11 et 2026-03-11 ; FDA 2025-08-18, 2026-03-19, 2026-08-06 et 2026-09-24. Clé de contrôle : 59 limites, 12 paires « même molécule », 6 paires « différentes », relevées par un agent neuf qui n'avait que les deux listes à jour.
+
+```bash
+uv run python eval/nitrosamines_eval.py --inbox data/inbox --key eval/nitrosamines_key.jsonl
+```
+
+| Critère (spec § 6.4) | Cible | Sans alias | Avec 3 lignes dans `nitrosamines.csv` |
+|---|---|---|---|
+| Changements annoncés retrouvés (révisions FDA, dates des lignes Santé Canada) | 100 % | 41/41 | 41/41 |
+| Changement signalé à tort | 0 | 2 lignes à relire, un renommage (voir plus bas) | idem |
+| Chiffre faux sans « à vérifier » | 0 | 0 (59/59 justes) | 0 |
+| Nitrosamines différentes fusionnées | 0 | 0/6 | 0/6 |
+| Même nitrosamine reconnue d'une liste à l'autre | ≥ 90 % | 9/12 (75 %) : **manqué** | 12/12 |
+
+Les 3 paires restées à part ne peuvent être réunies que par le fichier d'alias, puisque le registre ne rapproche jamais par ressemblance :
+- un synonyme : N-nitroso-salbutamol (Santé Canada) et N-nitroso-albuterol (FDA) ;
+- une autre nomenclature : N-nitroso-4-(methylamino)butyric acid et N-nitroso-N-methyl-4-aminobutyric acid (même sigle NMBA, mais un sigle ne relie jamais deux lignes) ;
+- un « N- » en plus : N-nitroso-N-desmethyl-diphenhydramine et N-nitroso-desmethyl-diphenhydramine.
+
+Lignes proposées à l'équipe réglementaire pour `nitrosamines.csv`, à valider par elle : les trois paires ci-dessus, plus `N-nitroso-apixaban Impurity B,,N-nitroso-apixaban EP Impurity B`. Cette dernière ligne fait disparaître les 2 changements sans annonce : Santé Canada a renommé cette impureté entre 2024 et 2026 (pas de CAS, même limite), et le registre l'affiche comme « retirée » puis « ajoutée ».
+
+Sur les dernières versions : 394 substances, dont 81 dans les deux listes et 8 en désaccord (la catégorie 1 vaut 18 ng/jour chez Santé Canada et 26,5 à la FDA). 15 lignes de Santé Canada n'ont pas de chiffre, seulement « ** » (traiter comme impureté non mutagène) : elles sont « à vérifier sur la source ». Changements trouvés sur toutes les versions : 27 ajouts, 10 valeurs, 2 précisions, 2 substances d'origine, 1 retrait.
+
+Ce que les vraies listes ont appris (tout est corrigé et testé) :
+1. **Santé Canada** : en-têtes avec majuscules, retours à la ligne et notes ; la ligne d'en-tête est la 21e ; « ― » et « _ » veulent dire « sans objet » ; « ^ » est une note.
+2. **FDA** : le tableau 2 donne l'unité dans l'en-tête, pas dans la cellule.
+3. **Même limite inscrite pour un autre médicament** (dorzolamide + timolol à la FDA, quétiapine chez Santé Canada) : invisible au départ. C'est maintenant un changement « substance d'origine changée ».
+4. **CAS corrigé** par Santé Canada (269760-88-8 → 296760-88-8) : affiché comme un retrait suivi d'un ajout. Un nom vu avec deux CAS est maintenant rangé sous son nom.
+5. **Cellules FDA à deux noms** (« … aka … », « … or … ») : découpées. Chaque nom relie la ligne, et la recherche le trouve.
+6. **Révisions FDA « Multiple »** (notes, durées, déclaration) : elles ne nomment pas de substance. Listées par la mesure, pas comptées.
+
+Pas fait : la démonstration (5 nitrosamines en moins d'une minute chacune) avec l'équipe, et le contrôle sans réseau sur l'image Docker reconstruite.

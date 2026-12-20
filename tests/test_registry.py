@@ -1,0 +1,132 @@
+from pathlib import Path
+
+from conftest import make_sc_version as _sc
+from ingest.registry import build_registry
+
+
+def _filler(n: int) -> list[tuple]:
+    return [(f"N-nitroso-f{i}", "100") for i in range(n)]
+
+
+def _fda(inbox: Path, version: str, rows: list[tuple]) -> Path:
+    lines = "".join(f"<tr><td>{name}</td><td></td><td></td><td>{value}</td></tr>" for name, value in rows)
+    path = inbox / "listes" / "fda" / f"{version}-fda.html"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("<h2>Table 1. Recommended AI Limits</h2><table><tr><th>Nitrosamine Name</th><th>Source*</th>"
+                    f"<th>Potency Category</th><th>Recommended AI Limit</th></tr>{lines}</table>", encoding="utf-8")
+    return path
+
+
+def test_first_run_has_history_but_nothing_new(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", [("N-nitroso-a", "100")])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "400")])
+    build = build_registry(tmp_path, previous=None)
+    assert [(c.genre, c.avant, c.apres, c.nouveau) for c in build.changes] == [("valeur", "100 ng/day", "400 ng/day", False)]
+    assert {v.version for v in build.values} == {"2026-01-10", "2026-03-11"}
+    assert {v.etat for v in build.values} == {"tableau_officiel"}
+
+
+def test_version_deposited_since_last_release_is_new(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", [("N-nitroso-a", "100")])
+    first = build_registry(tmp_path, previous=None)
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "100"), ("N-nitroso-b", "26.5")])
+    build = build_registry(tmp_path, previous=first.values)
+    assert [(c.genre, c.substance, c.nouveau) for c in build.changes] == [("ajout", "N-nitroso-b", True)]
+
+
+def test_value_change_detected_numerically_not_textually(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", [("N-nitroso-a", "1500")])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "1,500")])
+    assert build_registry(tmp_path, previous=None).changes == []
+
+
+def test_precision_change_is_its_own_kind(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", [("N-nitroso-a", "100*")])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "100")])
+    assert [c.genre for c in build_registry(tmp_path, previous=None).changes] == ["precision"]
+
+
+def test_removal_is_a_change(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", [("N-nitroso-a", "100")] + _filler(19))
+    _sc(tmp_path, "2026-03-11", _filler(19))
+    assert [(c.genre, c.substance) for c in build_registry(tmp_path, previous=None).changes] == [("retrait", "N-nitroso-a")]
+
+
+def test_suspect_version_losing_over_10_percent_is_set_aside(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", _filler(20))
+    _sc(tmp_path, "2026-03-11", _filler(17))
+    build = build_registry(tmp_path, previous=None)
+    assert build.rejected == {"listes/sc/2026-03-11-x.xlsx": "version suspecte : 17 lignes contre 20 dans la version du 2026-01-10"}
+    assert build.changes == [] and {v.version for v in build.values} == {"2026-01-10"}
+
+
+def test_exactly_10_percent_loss_is_accepted(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", _filler(20))
+    _sc(tmp_path, "2026-03-11", _filler(18))
+    assert build_registry(tmp_path, previous=None).rejected == {}
+
+
+def test_unreadable_file_set_aside_previous_version_kept(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-01-10", [("N-nitroso-a", "100")])
+    (tmp_path / "listes/sc/2026-03-11-x.xlsx").write_bytes(b"pas un xlsx")
+    build = build_registry(tmp_path, previous=None)
+    assert build.rejected == {"listes/sc/2026-03-11-x.xlsx": "fichier Excel illisible"}
+    assert len(build.values) == 1
+
+
+def test_scan_rejections_are_reported(tmp_path: Path) -> None:
+    (tmp_path / "listes/fda").mkdir(parents=True)
+    (tmp_path / "listes/fda/fda.html").write_text("x")
+    assert build_registry(tmp_path, previous=None).rejected == {
+        "listes/fda/fda.html": "mis de côté : le nom doit commencer par la date de la version (AAAA-MM-JJ)"}
+
+
+def test_same_nitrosamine_in_two_sources_shares_key(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-03-11", [("N-nitrosodimethylamine (NDMA)", "96", "62-75-9")])
+    _fda(tmp_path, "2026-09-24", [("N-Nitrosodimethylamine", "96 ng/day")])
+    values = build_registry(tmp_path, previous=None).values
+    assert {v.source: v.cle for v in values} == {"SC": "cas:62-75-9", "FDA": "cas:62-75-9"}
+    sc = next(v for v in values if v.source == "SC")
+    assert (sc.autres_noms, sc.cas, sc.type, sc.classification, sc.lien.startswith("https://www.canada.ca/")) == (
+        ["NDMA"], "62-75-9", "AI", "public", True)
+
+
+def test_value_without_number_is_to_be_checked(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-y", "See footnote")])
+    value = build_registry(tmp_path, previous=None).values[0]
+    assert (value.etat, value.raison) == ("a_verifier", "valeur sans nombre")
+
+
+def test_new_row_for_another_origin_is_an_origin_change(tmp_path: Path) -> None:
+    _sc(tmp_path, "2024-12-11", [("N-nitroso-a", "400", "1-1-1", "Hydroxyzine")])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "400", "1-1-1", "Quetiapine"), ("N-nitroso-a", "400", "1-1-1", "Hydroxyzine")])
+    assert [(c.genre, c.avant, c.apres) for c in build_registry(tmp_path, previous=None).changes] == [
+        ("origine", "Hydroxyzine", "Hydroxyzine; Quetiapine")]
+
+
+def test_cas_corrected_between_versions_is_not_a_change(tmp_path: Path) -> None:
+    _sc(tmp_path, "2024-12-11", [("N-nitroso-N-methyl-1-naphthylmethylamine", "18", "269760-88-8")])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-N-methyl-1-naphthylmethylamine", "18", "296760-88-8")])
+    build = build_registry(tmp_path, previous=None)
+    assert build.changes == [] and len({v.cle for v in build.values}) == 1
+    assert {v.raison for v in build.values} == {"deux numéros CAS publiés pour ce nom : 269760-88-8, 296760-88-8"}
+
+
+def test_cell_with_two_names_links_through_either(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-ethylisopropylamine (NEIPA)", "26.5", "16339-04-1"),
+                                 ("N-nitroso-desalkyl-quetiapine (NDAQ)", "400")])
+    _fda(tmp_path, "2026-09-24", [("N-nitroso-isopropylethylamine (NIPEA) or N-nitroso-ethylisopropylamine (NEIPA)", "26.5 ng/day"),
+                                  ("N-nitroso-norquetiapine aka N-nitroso-desalkylquetiapine (NDAQ)", "400 ng/day")])
+    values = build_registry(tmp_path, previous=None).values
+    keys = {(v.source, v.cle) for v in values}
+    assert {cle for source, cle in keys if source == "SC"} == {cle for source, cle in keys if source == "FDA"}
+    fda = next(v for v in values if v.source == "FDA" and "NIPEA" in v.substance)
+    assert fda.substance == "N-nitroso-isopropylethylamine (NIPEA) or N-nitroso-ethylisopropylamine"  # shown verbatim
+    assert fda.autres_noms == ["NEIPA", "N-nitroso-isopropylethylamine", "NIPEA", "N-nitroso-ethylisopropylamine"]
+
+
+def test_unreadable_alias_file_is_set_aside_and_night_goes_on(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "100")])
+    (tmp_path / "nitrosamines.csv").write_text("name,cas\nx,\n", encoding="utf-8")
+    build = build_registry(tmp_path, previous=None)
+    assert build.rejected == {"nitrosamines.csv": "colonnes attendues : nom,cas,autres_noms"} and len(build.values) == 1

@@ -106,3 +106,10 @@ def test_pick_title_prefers_long_title_then_heading() -> None:
 
     assert pick_title([("text", "Valeurs"), ("heading", "Actualisation des données SDHI")]) == "Actualisation des données SDHI"
     assert pick_title([("title", "AVIS"), ("text", "court")]) == ""
+
+
+def test_pdf_under_listes_is_not_a_misplaced_avis(tmp_path: Path) -> None:
+    (tmp_path / "public").mkdir()
+    _pdf(tmp_path / "listes" / "ema" / "2026-11-04-annexe.pdf")
+    files, blocking, ignored = scan_inbox(tmp_path)
+    assert (files, blocking, ignored) == ([], [], {})

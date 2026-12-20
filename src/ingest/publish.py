@@ -3,6 +3,7 @@
 published/
   current -> releases/<stamp>      read by the router
   releases/<stamp>/corpus.jsonl, documents.jsonl, pdf/<file>
+  releases/<stamp>/valeurs.jsonl, changements.jsonl   the value registry (always written, maybe empty)
   status.json                      last run, even when nothing was published
   .lock                            one run at a time
 """
@@ -11,12 +12,12 @@ import fcntl
 import json
 import os
 import shutil
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from ingest.contract import CorpusRecord, DocumentRecord, write_jsonl
+from ingest.contract import ChangeRecord, CorpusRecord, DocumentRecord, ValueRecord, write_jsonl
 
 
 class AlreadyRunning(Exception):
@@ -42,6 +43,8 @@ def release(
     records: list[CorpusRecord],
     documents: list[DocumentRecord],
     pdfs: dict[str, Path],
+    values: Sequence[ValueRecord] = (),
+    changes: Sequence[ChangeRecord] = (),
     keep: int = 3,
     stamp: str | None = None,
 ) -> Path:
@@ -58,6 +61,8 @@ def release(
     shutil.rmtree(building, ignore_errors=True)
     write_jsonl(records, building / "corpus.jsonl")
     write_jsonl(documents, building / "documents.jsonl")
+    write_jsonl(values, building / "valeurs.jsonl")
+    write_jsonl(changes, building / "changements.jsonl")
     (building / "pdf").mkdir(parents=True, exist_ok=True)
     for file, source in pdfs.items():
         target = building / "pdf" / file
@@ -72,6 +77,15 @@ def release(
     for old in finished[:-keep]:
         shutil.rmtree(old)
     return final
+
+
+def previous_values(root: Path) -> list[ValueRecord] | None:
+    """The values of the release online now, to tell what was deposited since; None before the first one."""
+    path = root / "current" / "valeurs.jsonl"
+    if not path.exists():
+        return None
+    with path.open(encoding="utf-8") as handle:
+        return [ValueRecord.model_validate_json(line) for line in handle if line.strip()]
 
 
 def write_status(root: Path, status: dict) -> None:
