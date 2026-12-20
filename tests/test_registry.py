@@ -239,3 +239,20 @@ def test_names_of_one_two_name_cell_are_not_kept_apart(tmp_path: Path) -> None:
     build = build_registry(tmp_path, previous=None)
     assert len({v.cle for v in build.values if v.substance != "N-nitroso-other"}) == 1
     assert not [w for w in build.warnings if "même liste" in w]
+
+
+def test_a_smiles_placeholder_never_links_two_versions(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-06-01", [{"name": "N-nitroso-a", "ai": 400, "smiles": "NS"}, {"name": "N-nitroso-c", "ai": 18, "smiles": "N/A"}])
+    _ema(tmp_path, "2026-10-01", [{"name": "N-nitroso-b", "ai": 1500, "smiles": "NS"}, {"name": "N-nitroso-d", "ai": 18, "smiles": "N/A"}])
+    assert len({v.cle for v in build_registry(tmp_path, previous=None).values}) == 4
+
+
+def test_rename_note_keeps_its_tail_with_long_names(tmp_path: Path) -> None:
+    long_a = "N-(2-hydroxy-2-phenylethyl)-N-(4-nitrophenethyl)nitrous amide with a very long descriptive tail"
+    long_b = "N-(4-aminophenethyl)-N-(2-hydroxy-2-phenylethyl)nitrous amide with a very long descriptive tail"
+    _ema(tmp_path, "2026-06-01", [{"name": long_a, "ai": 400, "source": "Mirabegron"}, {"name": long_b, "ai": 400, "source": "Mirabegron"}])
+    _ema(tmp_path, "2026-10-01", [{"name": "Mirabegron Nitroso Impurity 12", "ai": 400, "source": "Mirabegron"},
+                                  {"name": "N-nitroso-mirabegron EP Impurity B", "ai": 400, "source": "Mirabegron"}])
+    notes = [c.note for c in build_registry(tmp_path, previous=None).changes if c.note]
+    assert len(notes) == 4
+    assert all(n.endswith(": vérifier") and len(n) <= 200 and n.count("«") == n.count("»") for n in notes)

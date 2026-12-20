@@ -82,7 +82,9 @@ def _rows(lines: list[tuple], sheet: str) -> tuple[list[ListRow], list[str]]:
         precision += [OTHER_LABEL] if other else ([f"catégorie {_text(get(CATEGORY))}"] if _text(get(CATEGORY)) else [])
         precision += [_text(get(NOTE))] if _text(get(NOTE)) else []
         cas = get(CAS).strip() if isinstance(get(CAS), str) else ""
-        smiles = "" if _text(get(SMILES)).upper() == "NA" else _text(get(SMILES))
+        smiles = _text(get(SMILES))
+        if len(smiles) < 5 or " " in smiles:  # a filler (« NA », « NS », « - »), not a formula
+            smiles = ""
         if len(names) > 1:  # one CAS and one formula for two molecules: they identify neither
             cas = smiles = ""
         parts = [p.strip() for p in re.split(r"[,/]", _text(get(SYNONYM))) if p.strip() and p.strip() != "NA"]

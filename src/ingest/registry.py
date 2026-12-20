@@ -116,7 +116,8 @@ def _rename_hints(entries: list[tuple[ChangeRecord, list[ValueRecord]]], figures
     changes = []
     for i, (change, _) in enumerate(entries):
         if i in candidates:
-            quoted = " » ou « ".join(sorted(candidates[i])[:3])
+            names = [n if len(n) <= 45 else n[:44] + "…" for n in sorted(candidates[i])[:3]]  # the tail « vérifier » must fit
+            quoted = " » ou « ".join(names)
             note = (f"peut-être renommée en « {quoted} »" if change.genre == "retrait"
                     else f"peut-être l'ancienne « {quoted} » renommée") + HINT_TAIL
             change = change.model_copy(update={"note": note[:200]})
