@@ -92,3 +92,13 @@ def test_value_record_rejects_unknown_state_and_bad_version() -> None:
         ValueRecord(**{**_VALUE, "etat": "peut-etre"})
     with pytest.raises(ValidationError):
         ValueRecord(**{**_VALUE, "version": "24/09/2026"})
+
+
+def test_change_note_is_optional_and_bounded() -> None:
+    from ingest.contract import ChangeRecord
+
+    fields = dict(cle="nom:x", substance="x", source="EMA", version="2026-10-01", version_avant="2026-06-01",
+                  genre="retrait", classification="public", fichier="2026-10-01-ema.xlsx", nouveau=False)
+    assert ChangeRecord(**fields).note == ""
+    with pytest.raises(ValidationError):
+        ChangeRecord(**fields, note="x" * 201)

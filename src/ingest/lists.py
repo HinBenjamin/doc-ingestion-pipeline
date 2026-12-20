@@ -15,7 +15,7 @@ from pathlib import Path
 from ingest.contract import ValueSource
 from ingest.inbox import LISTS_DIR
 
-SOURCE_FOLDERS: dict[str, ValueSource] = {"sc": "SC", "fda": "FDA"}
+SOURCE_FOLDERS: dict[str, ValueSource] = {"sc": "SC", "fda": "FDA", "ema": "EMA"}
 ALIASES_FILE = "nitrosamines.csv"
 _DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 _ACRONYM = re.compile(r"\s*\(([A-Z0-9-]{2,12})\)\s*$")
@@ -42,6 +42,10 @@ class ListRow:
     precision: str
     extrait: str
     row_date: str = ""
+    smiles: str = ""  # structure formula as the list writes it (EMA): links versions only when identical
+    synonyms: tuple[str, ...] = ()  # full names published by the agency: they link like the name
+    acronyms: tuple[str, ...] = ()  # for search only: an acronym never links two rows
+    verdict: bool = False  # a word the agency writes instead of a number (EMA « NMI »): copied, not a doubt
 
 
 class UnreadableList(Exception):
@@ -54,6 +58,7 @@ class NameRow:
 
     names: tuple[str, ...]
     cas: str
+    smiles: str = ""  # identical formula text links two versions of one list; never a key by itself
 
 
 def scan_lists(inbox: Path) -> tuple[list[ListFile], dict[str, str]]:
@@ -144,8 +149,11 @@ class KeyResolver:
     """Groups names linked by a shared CAS number or by the alias file; a group with two CAS numbers is a
     conflict and is not merged through its names."""
 
-    def __init__(self, rows: list[NameRow]) -> None:
+    def __init__(self, rows: list[NameRow], apart: list[set[str]] = ()) -> None:
+        """apart: the row names of each list version; two of them are two molecules, never one group."""
         self.warnings: list[str] = []
+        self._alone: set[str] = set()  # names of a group that held two rows of one list: keyed by the name alone
+        versions = [{f"nom:{fold_name(n)}" for n in names if fold_name(n)} for names in apart]
         parent: dict[str, str] = {}
 
         def find(node: str) -> str:
@@ -160,7 +168,7 @@ class KeyResolver:
 
         def nodes(row: NameRow) -> list[str]:
             names = [f"nom:{fold_name(n)}" for n in row.names if fold_name(n)]
-            return names + ([f"cas:{row.cas}"] if row.cas else [])
+            return names + ([f"cas:{row.cas}"] if row.cas else []) + ([f"smi:{row.smiles}"] if row.smiles else [])
 
         for row in rows:
             linked = nodes(row)
@@ -183,6 +191,14 @@ class KeyResolver:
                     self.warnings.append(f"« {name[4:]} » : deux numéros CAS ({', '.join(c[4:] for c in cas)}), "
                                          "rapprochement par le nom seul")
                 continue
+            clash = next((sorted(set(names) & v) for v in versions if len(set(names) & v) > 1), None)
+            if clash:  # a synonym, CAS or formula joined two rows a list keeps apart: each name stands alone
+                for name in names:
+                    self._key[name] = name
+                    self._alone.add(name)
+                self.warnings.append(f"« {clash[0][4:]} » et « {clash[1][4:]} » : deux lignes d'une même liste, "
+                                     "pas réunies")
+                continue
             key = cas[0] if cas else names[0]
             for member in members:
                 self._key[member] = key
@@ -193,6 +209,6 @@ class KeyResolver:
 
     def key(self, name: str, cas: str) -> str:
         node = f"nom:{fold_name(name)}"
-        if cas and node not in self._disputed:
+        if cas and node not in self._disputed and node not in self._alone:
             return f"cas:{cas}"
         return self._key.get(node, node)

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ingest.contract import parse_number
 from ingest.lists import fold_name, scan_lists
+from ingest.reader_ema import read_ema
 from ingest.reader_fda import FdaRevision, read_fda_revisions
 from ingest.reader_sc import read_health_canada
 from ingest.registry import build_registry
@@ -54,9 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     files = [f for f in scan_lists(args.inbox)[0] if (f.source, f.version) in kept]
     failed = False
 
-    # announced changes: FDA revision table, Health Canada row dates
+    # announced changes: FDA revision table, Health Canada row dates, EMA row dates and marks
     announced: set[Change] = set()
-    expected, missed_lines = 0, []
+    expected, missed_lines, linked_lines = 0, [], []
     fda = [f for f in files if f.source == "FDA"]
     if len(fda) > 1:
         revisions = read_fda_revisions(fda[-1].path)
@@ -79,14 +80,38 @@ def main(argv: list[str] | None = None) -> int:
                 expected += 1
                 if change not in changes:
                     missed_lines.append(f"SC {after.version} : {row.name} (ligne datée du {row.row_date})")
+    ema = [f for f in files if f.source == "EMA"]
+    for before, after in zip(ema, ema[1:]):
+        old_keys = {v.cle for v in build.values if v.source == "EMA" and v.version == before.version}
+        new_keys = {fold_name(v.substance): v.cle for v in build.values if v.source == "EMA" and v.version == after.version}
+        for row in read_ema(after.path)[0]:
+            day, _, mark = row.row_date.partition(" (")
+            dated = day[:4].isdigit() and before.version < day <= after.version
+            if not ("new" in mark or "update" in mark or dated):
+                continue
+            change = ("EMA", fold_name(row.name), after.version)
+            announced.add(change)
+            expected += 1
+            if change in changes:
+                continue
+            if new_keys.get(fold_name(row.name)) in old_keys:  # renamed, recognised by CAS, formula or alias
+                linked_lines.append(f"EMA {after.version} : {row.name}")
+            else:
+                missed_lines.append(f"EMA {after.version} : {row.name} (ligne datée « {row.row_date} »)")
     print(f"Changements annoncés retrouvés : {expected - len(missed_lines)}/{expected} (cible 100 %)")
+    for line in linked_lines:
+        print(f"  renommage relié : {line}")
     for line in missed_lines:
         print(f"  manqué : {line}")
     failed |= bool(missed_lines)
     unexplained = [c for c in build.changes if (c.source, fold_name(c.substance), c.version) not in announced]
-    print(f"Changements sans annonce, à relire un par un (cible : 0 signalé à tort) : {len(unexplained)}")
+    hinted = sum(1 for c in unexplained if c.note)
+    print(f"Changements sans annonce, à relire un par un (cible : 0 signalé à tort) : {len(unexplained)}"
+          + (f", dont {hinted} avec l'avertissement « peut-être un renommage »" if hinted else ""))
     for c in unexplained:
         print(f"  {c.source} {c.version_avant} → {c.version} · {c.genre} · {c.substance} : {c.avant or '—'} → {c.apres or '—'}")
+        if c.note:
+            print(f"    {c.note}")
 
     # hand key
     key = [json.loads(line) for line in args.key.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -95,8 +120,12 @@ def main(argv: list[str] | None = None) -> int:
         failed = True
     keys_by_name: dict[str, set[str]] = {}
     for v in build.values:
-        for name in (v.substance, *v.autres_noms):
-            keys_by_name.setdefault(fold_name(name), set()).add(v.cle)
+        keys_by_name.setdefault(fold_name(v.substance), set()).add(v.cle)
+    carried = set(keys_by_name)
+    for v in build.values:  # a name no row carries is found through the rows that cite it as another name
+        for name in v.autres_noms:
+            if fold_name(name) not in carried:
+                keys_by_name.setdefault(fold_name(name), set()).add(v.cle)
     wrong, absent = [], []
     for item in (k for k in key if "valeur" in k):
         rows = [v for v in build.values if v.source == item["source"] and v.version == item["version"]

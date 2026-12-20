@@ -49,10 +49,22 @@ Déposées dans `data/inbox/listes/`, téléchargées le 19 et le 20/12/2026 ave
 | `fda/2026-08-06-fda.html` | capture web.archive.org du 08/08/2026 (servie compressée en gzip, décompressée) | `dateModified` |
 | `fda/2026-09-24-fda.html` | fda.gov, page « CDER Nitrosamine Impurity Acceptable Intake Limits » | `dateModified` |
 
+Ajoutées en phase 3b (EMA, téléchargées le 20/12/2026 avec l'accord du développeur) :
+
+| Fichier déposé | Source | Date de version lue dans |
+|---|---|---|
+| `ema/2025-05-15-ema.xlsx` | capture web.archive.org 20250531042528 de l'annexe 1 de l'EMA (Rév. 9) | cellule de date en tête de l'onglet « N-nitrosamines » |
+| `ema/2025-12-01-ema.xlsx` | capture web.archive.org 20260109204110 (Rév. 11) | idem |
+| `ema/2026-06-01-ema.xlsx` | capture web.archive.org 20260731011917 (Rév. 13) | idem |
+| `ema/2026-10-01-ema.xlsx` | ema.europa.eu, « Appendix 1: acceptable intakes established for N-nitrosamines » (Rév. 14) | idem |
+
+Adresse de l'annexe : https://www.ema.europa.eu/en/documents/other/appendix-1-acceptable-intakes-established-n-nitrosamines_en.xlsx. Conditions de réutilisation des documents de l'EMA : à confirmer avant toute diffusion des fichiers (ils ne sont pas versionnés).
+
 Ce qui sert de référence pour les changements :
 - **FDA** : la table des révisions de la dernière page. Une révision compte si sa date est entre la première et la dernière version déposées. Les révisions nommées « Multiple » (notes, durées, déclarations) sont listées mais pas comptées : elles ne nomment pas une substance.
 - **Santé Canada** : la colonne « Date Most Recently Published » de chaque ligne. Une ligne datée après la version précédente doit donner un changement.
+- **EMA** : la colonne « Publication date » de chaque ligne. Une ligne marquée « (new) » ou « (update…) », ou datée après la version précédente, doit donner un changement. Une ligne nouvelle dont la fiche existait déjà (même CAS, même formule ou même synonyme) est un renommage relié : elle compte comme retrouvée.
 
 ## Clé de contrôle
 
-`nitrosamines_key.jsonl` : limites relevées à la main dans les versions 2026-03-11 (Santé Canada) et 2026-09-24 (FDA), plus des paires « même molécule » et « molécules différentes ». Les cas difficiles ont été choisis exprès (nom écrit autrement, sigle partagé, noms proches, limite provisoire, valeur avec une note). La clé a été relevée par un agent neuf, à la demande du développeur. Il n'avait que les deux fichiers : ni le code ni la spec.
+`nitrosamines_key.jsonl` : limites relevées à la main dans les versions 2026-03-11 (Santé Canada) et 2026-09-24 (FDA), plus des paires « même molécule » et « molécules différentes ». Les cas difficiles ont été choisis exprès (nom écrit autrement, sigle partagé, noms proches, limite provisoire, valeur avec une note). La clé a été relevée par un agent neuf, à la demande du développeur. Il n'avait que les deux fichiers : ni le code ni la spec. En phase 3b, un second agent neuf a ajouté 22 limites relevées dans les quatre versions de l'EMA, 6 paires « même molécule » et 5 « différentes » (dont la pseudoéphédrine et l'éphédrine, et le sigle « NNB » donné à deux molécules), sans voir le code ni le registre produit.

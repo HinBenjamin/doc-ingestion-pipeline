@@ -75,3 +75,36 @@
 {"differentes": ["N-nitroso-desmethyl-tetracaine", "N-nitroso-tetracaine"]}
 {"differentes": ["N-nitroso-dimethylamine (NDMA)", "N-nitroso-diethylamine (NDEA)"]}
 {"differentes": ["N-nitroso-methylphenidate", "N-methyl-N-nitroso-phenethylamine (NMPEA)"]}
+{"source": "EMA", "version": "2026-10-01", "substance": "1-methyl-4-nitrosopiperazine", "valeur": "400", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-diethylamine", "valeur": "26.5", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-azaerythromycin", "valeur": "NMI", "unite": ""}
+{"source": "EMA", "version": "2026-10-01", "substance": "2-nitroso-octahydrocyclopenta(c)pyrrole", "valeur": "1700", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-diclofenac", "valeur": "78000", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "4-(methylnitrosoamino)-1-(3-pyridyl)-1-butanone", "valeur": "100", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-folic acid", "valeur": "NMI", "unite": ""}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-landiolol", "valeur": "1500", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-cimetidine", "valeur": "553", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-xylometazoline", "valeur": "18", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-pseudoephedrine", "valeur": "1500", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-06-01", "substance": "N-nitroso-landiolol", "valeur": "400", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-06-01", "substance": "N-nitroso-meglumine", "valeur": "100", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-06-01", "substance": "N-nitroso-trimetazidine", "valeur": "13000", "unite": "ng/day"}
+{"source": "EMA", "version": "2026-06-01", "substance": "N-nitroso-tadalafil", "valeur": "1500", "unite": "ng/day"}
+{"source": "EMA", "version": "2025-12-01", "substance": "N-nitroso-meglumine", "valeur": "1500", "unite": "ng/day"}
+{"source": "EMA", "version": "2025-12-01", "substance": "N-nitroso-perindopril", "valeur": "NMI", "unite": ""}
+{"source": "EMA", "version": "2025-12-01", "substance": "N-nitroso-paroxetine", "valeur": "1300", "unite": "ng/day"}
+{"source": "EMA", "version": "2025-05-15", "substance": "N-nitroso-perindopril", "valeur": "1500", "unite": "ng/day"}
+{"source": "EMA", "version": "2025-05-15", "substance": "N-nitroso-ramipril", "valeur": "1500", "unite": "ng/day"}
+{"source": "EMA", "version": "2025-05-15", "substance": "N-nitroso-norfloxacin", "valeur": "NMI", "unite": ""}
+{"source": "EMA", "version": "2025-05-15", "substance": "N-nitroso-clonidine-2", "valeur": "553", "unite": "ng/day"}
+{"meme": ["Nitroso-STG-19", "7-Nitroso-3-(trifluoromethyl)-5,6,7,8-tetrahydro[1,2,4]triazolo-[4,3-a]pyrazine (NTTP)"]}
+{"meme": ["N-nitroso-adrenaline", "N-nitroso-epinephrine"]}
+{"meme": ["N-nitroso-aryl piperazine", "N-nitroso-norquetiapine aka N-nitroso-desalkylquetiapine (NDAQ)"]}
+{"meme": ["N-nitroso-2,4-thiazoleamine", "N-((2- isopropylthiazol-4-yl) methyl)-N-methylnitrous amide (NNTA)"]}
+{"meme": ["N-Nitroso Benzydamine EP Impurity A", "3-(dimethylamino)propyl 2-(benzyl(nitroso)amino)benzoate"]}
+{"meme": ["N-nitroso-benzathine", "N-nitroso-N,N'-dibenzylethanediamine"]}
+{"differentes": ["N-nitroso-pseudoephedrine", "N-nitrosoephedrine"]}
+{"differentes": ["N-nitroso-methylphenidate (NMPH)", "N-nitroso-ritalinic acid"]}
+{"differentes": ["N-nitroso-N,N'-dibenzylethanediamine", "N,N'-dinitroso-N,N'-dibenzylethanediamine"]}
+{"differentes": ["N-nitroso-benzathine", "N-nitroso-bumetanide"]}
+{"differentes": ["N-nitroso-desmethyl-rizatriptan", "N-nitroso-rizatriptan"]}

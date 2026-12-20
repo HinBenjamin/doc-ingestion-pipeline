@@ -108,3 +108,30 @@ def test_scan_skips_system_and_lock_files(tmp_path: Path) -> None:
         (folder / name).write_bytes(b"x")
     files, ignored = scan_lists(tmp_path)
     assert [f.relative for f in files] == ["listes/sc/2026-03-11-x.xlsx"] and ignored == {}
+
+
+def test_scan_reads_ema_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "listes" / "ema"
+    folder.mkdir(parents=True)
+    (folder / "2026-10-01-ema.xlsx").write_bytes(b"x")
+    files, ignored = scan_lists(tmp_path)
+    assert [(f.source, f.version) for f in files] == [("EMA", "2026-10-01")] and ignored == {}
+
+
+def test_identical_smiles_links_two_names() -> None:
+    keys = KeyResolver([NameRow(("A-nitroso",), "", smiles="CCN(C)N=O"), NameRow(("B-nitroso",), "", smiles="CCN(C)N=O")])
+    assert keys.key("A-nitroso", "") == keys.key("B-nitroso", "")
+
+
+def test_empty_smiles_never_links() -> None:  # Review Focus 2
+    keys = KeyResolver([NameRow(("A-nitroso",), "", smiles=""), NameRow(("B-nitroso",), "", smiles="")])
+    assert keys.key("A-nitroso", "") != keys.key("B-nitroso", "")
+
+
+def test_two_rows_of_one_list_are_never_merged() -> None:
+    # EMA Rev. 13 gives « N-nitrosoephedrine » as a synonym of pseudoephedrine; FDA lists them as two rows
+    rows = [NameRow(("N-nitroso-pseudoephedrine", "N-nitrosoephedrine"), ""), NameRow(("N-nitroso-pseudoephedrine",), "1850-88-0")]
+    keys = KeyResolver(rows, apart=[{"N-nitroso-ephedrine", "N-nitroso-pseudoephedrine"}])
+    assert keys.key("N-nitrosoephedrine", "") != keys.key("N-nitroso-pseudoephedrine", "1850-88-0")
+    assert keys.key("N-nitroso-pseudoephedrine", "") == keys.key("N-nitroso-pseudoephedrine", "1850-88-0")
+    assert any("deux lignes d'une même liste" in w for w in keys.warnings)
