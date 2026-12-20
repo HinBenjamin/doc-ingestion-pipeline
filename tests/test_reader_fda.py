@@ -9,8 +9,8 @@ SYNTH = """<h2>Table 1. Recommended AI Limits</h2><table><thead><tr><th>Nitrosam
 <th>Potency Category</th><th>Recommended AI Limit</th></tr></thead><tbody>
 <tr><td>N-nitroso-varenicline (NNV)</td><td>Varenicline</td><td>1</td><td>37 ng/day</td></tr>
 <tr><td>N-nitroso-foo</td><td>Foo#</td><td>4</td><td>1500 ng/day**</td></tr></tbody></table>
-<h2>Table 3. Interim AI Limits</h2><table><tr><th>Nitrosamine Name</th><th>Interim AI Limit</th><th>Estimated Duration</th></tr>
-<tr><td>N-nitroso-bar</td><td>178 ng/day</td><td>Until 2027</td></tr></table>
+<h2>Table 3. Interim AI Limits</h2><table><tr><th>Nitrosamine Name</th><th>Source</th><th>Interim AI Limit</th><th>Estimated Duration</th></tr>
+<tr><td>N-nitroso-bar</td><td>Bar</td><td>178 ng/day</td><td>Until 2027</td></tr></table>
 <h2>Table 9. Something new</h2><table><tr><th>A</th></tr><tr><td>b</td></tr></table>
 <h2>Revision Table</h2><table><tr><th>Revision</th><th>Nitrosamine Name</th><th>Change</th><th>Date Posted</th></tr>
 <tr><td>30</td><td>N-nitroso-foo</td><td>Added</td><td>9/24/2026</td></tr></table>"""
@@ -69,3 +69,16 @@ def test_real_extract_reads_every_kept_row() -> None:
                         "tableau inconnu ignoré : « Table 5: Recommended Analytical Testing Methods »"]
     revisions = read_fda_revisions(page)
     assert revisions and all(r.date for r in revisions)
+
+
+def test_renamed_category_column_makes_file_unreadable(tmp_path: Path) -> None:
+    # a renamed header must not publish « 230 changements de précision »
+    with pytest.raises(UnreadableList, match="tableau 1 : colonne « Potency Category » absente"):
+        read_fda(_page(tmp_path, SYNTH.replace("<th>Potency Category</th>", "<th>CPCA Category</th>")))
+
+
+def test_renamed_source_or_limit_column_makes_file_unreadable(tmp_path: Path) -> None:
+    with pytest.raises(UnreadableList, match="tableau 3 : colonne « Source » absente"):
+        read_fda(_page(tmp_path, SYNTH.replace("<th>Source</th>", "<th>Origin</th>")))
+    with pytest.raises(UnreadableList, match="tableau 1 : colonne « AI Limit » absente"):
+        read_fda(_page(tmp_path, SYNTH.replace("<th>Recommended AI Limit</th>", "<th>Recommended Intake</th>")))

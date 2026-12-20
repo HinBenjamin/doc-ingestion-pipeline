@@ -5,6 +5,7 @@ CAS number, never by resemblance and never by an acronym (two lists may give one
 """
 
 import csv
+import io
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -62,6 +63,8 @@ def scan_lists(inbox: Path) -> tuple[list[ListFile], dict[str, str]]:
     seen: set[tuple[str, str]] = set()
     root = inbox / LISTS_DIR
     for path in sorted(p for p in root.glob("*/*") if p.is_file()) if root.is_dir() else []:
+        if path.name.startswith((".", "~$")):  # .DS_Store, Excel lock files: not a deposit
+            continue
         relative = path.relative_to(inbox).as_posix()
         folder = path.parent.name
         source = SOURCE_FOLDERS.get(folder)
@@ -115,16 +118,25 @@ def load_aliases(inbox: Path) -> tuple[list[NameRow], list[str]]:
     path = inbox / ALIASES_FILE
     if not path.exists():
         return [], []
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:  # Excel on Windows, saved without « CSV UTF-8 »
+        text = raw.decode("cp1252")
+    first = text.split("\n", 1)[0]
+    reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=";" if first.count(";") > first.count(",") else ",")
+    reader.fieldnames = [f.strip() for f in reader.fieldnames or []]
+    if not {"nom", "cas", "autres_noms"} <= set(reader.fieldnames):
+        raise UnreadableList("colonnes attendues : nom,cas,autres_noms")
     rows: list[NameRow] = []
     warnings: list[str] = []
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        for line_number, row in enumerate(csv.DictReader(handle), start=2):
-            name = (row.get("nom") or "").strip()
-            if not name:
-                warnings.append(f"{ALIASES_FILE} ligne {line_number} : colonne « nom » vide")
-                continue
-            others = [n.strip() for n in (row.get("autres_noms") or "").split(";") if n.strip()]
-            rows.append(NameRow(names=(name, *others), cas=(row.get("cas") or "").strip()))
+    for line_number, row in enumerate(reader, start=2):
+        name = (row.get("nom") or "").strip()
+        if not name:
+            warnings.append(f"{ALIASES_FILE} ligne {line_number} : colonne « nom » vide")
+            continue
+        others = [n.strip() for n in (row.get("autres_noms") or "").split(";") if n.strip()]
+        rows.append(NameRow(names=(name, *others), cas=(row.get("cas") or "").strip()))
     return rows, warnings
 
 
@@ -160,20 +172,24 @@ class KeyResolver:
         for node in list(parent):
             groups.setdefault(find(node), set()).add(node)
         self._key: dict[str, str] = {}
-        self._disputed: set[str] = set()  # names seen with two CAS numbers: keyed by the name alone
+        self._disputed: dict[str, list[str]] = {}  # names seen with two CAS numbers: keyed by the name alone
         for members in groups.values():
             cas = sorted(m for m in members if m.startswith("cas:"))
             names = sorted(m for m in members if m.startswith("nom:"))
             if len(cas) > 1:  # conflict (often a CAS typo corrected between versions): each name stands alone
                 for name in names:
                     self._key[name] = name
-                    self._disputed.add(name)
+                    self._disputed[name] = [c[4:] for c in cas]
                     self.warnings.append(f"« {name[4:]} » : deux numéros CAS ({', '.join(c[4:] for c in cas)}), "
                                          "rapprochement par le nom seul")
                 continue
             key = cas[0] if cas else names[0]
             for member in members:
                 self._key[member] = key
+
+    def disputed_cas(self, name: str) -> list[str]:
+        """The CAS numbers published for this name when there are several (shown as a doubt), else []."""
+        return self._disputed.get(f"nom:{fold_name(name)}", [])
 
     def key(self, name: str, cas: str) -> str:
         node = f"nom:{fold_name(name)}"

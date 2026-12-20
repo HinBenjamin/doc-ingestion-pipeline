@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingest.contract import ChangeRecord, ValueRecord, parse_number
-from ingest.lists import (KeyResolver, ListFile, ListRow, NameRow, UnreadableList, alternative_names, load_aliases,
+from ingest.lists import (ALIASES_FILE, KeyResolver, ListFile, ListRow, NameRow, UnreadableList, alternative_names, load_aliases,
                           scan_lists)
 from ingest.reader_fda import FDA_URL, read_fda
 from ingest.reader_sc import SC_URL, read_health_canada
@@ -35,12 +35,15 @@ def _read(file: ListFile) -> tuple[list[ListRow], list[str]]:
 
 def _record(file: ListFile, row: ListRow, keys: KeyResolver) -> ValueRecord:
     number = parse_number(row.valeur, file.source)
+    doubts = ["valeur sans nombre"] if number is None else []
+    if keys.disputed_cas(row.name):
+        doubts.append(f"deux numéros CAS publiés pour ce nom : {', '.join(keys.disputed_cas(row.name))}")
     return ValueRecord(
         substance=row.name[:200], cle=keys.key(row.name, row.cas)[:120], type="AI", valeur=row.valeur or "(vide)",
         unite=row.unite, precision=row.precision[:300], source=file.source, version=file.version,
         fichier=file.path.name, lien=URLS.get(file.source, ""), classification="public",
         etat="tableau_officiel" if number is not None else "a_verifier",
-        raison="" if number is not None else "valeur sans nombre", extrait=(row.extrait or row.name)[:2000],
+        raison=" ; ".join(doubts)[:200], extrait=(row.extrait or row.name)[:2000],
         cas=row.cas[:20],
         autres_noms=[n for n in (row.acronym, *(n for pair in alternative_names(row.name) for n in pair)) if n],
         origine=row.origin[:200],
@@ -113,7 +116,11 @@ def build_registry(inbox: Path, previous: list[ValueRecord] | None) -> RegistryB
         last[file.source] = (file, rows)
         accepted.append((file, rows))
 
-    aliases, alias_warnings = load_aliases(inbox)
+    try:
+        aliases, alias_warnings = load_aliases(inbox)
+    except UnreadableList as exc:  # the team's file is set aside like a list; the night goes on
+        build.rejected[ALIASES_FILE] = str(exc)
+        aliases, alias_warnings = [], []
     # full names only: an acronym never links two rows
     names = [NameRow((row.name, *(n for n, _ in alternative_names(row.name))), row.cas) for _, rows in accepted for row in rows]
     keys = KeyResolver(names + aliases)

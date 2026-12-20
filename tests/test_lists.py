@@ -1,7 +1,9 @@
 from pathlib import Path
 
 from ingest.contract import parse_number
-from ingest.lists import KeyResolver, NameRow, fold_name, load_aliases, scan_lists, split_acronym
+import pytest
+
+from ingest.lists import KeyResolver, NameRow, UnreadableList, fold_name, load_aliases, scan_lists, split_acronym
 
 
 def _touch(root: Path, *relatives: str) -> None:
@@ -84,3 +86,25 @@ def test_parse_number_follows_source_locale() -> None:
     assert parse_number("1 500", "FDA") == 1500
     assert parse_number("0,003", "ANSES") == 0.003
     assert parse_number("voir note", "FDA") is None
+
+
+def test_alias_file_from_french_excel_loads(tmp_path: Path) -> None:
+    # Excel on a French Windows saves cp1252 and « ; » unless told « CSV UTF-8 (délimité par des virgules) »
+    (tmp_path / "nitrosamines.csv").write_bytes("nom;cas;autres_noms\nN-nitroso-é;;N-nitroso-e2\n".encode("cp1252"))
+    rows, warnings = load_aliases(tmp_path)
+    assert (rows, warnings) == ([NameRow(("N-nitroso-é", "N-nitroso-e2"), "")], [])
+
+
+def test_alias_file_without_expected_columns_is_unreadable(tmp_path: Path) -> None:
+    (tmp_path / "nitrosamines.csv").write_text("name,cas\nx,\n", encoding="utf-8")
+    with pytest.raises(UnreadableList, match="colonnes attendues : nom,cas,autres_noms"):
+        load_aliases(tmp_path)
+
+
+def test_scan_skips_system_and_lock_files(tmp_path: Path) -> None:
+    folder = tmp_path / "listes" / "sc"
+    folder.mkdir(parents=True)
+    for name in (".DS_Store", "~$2026-03-11-x.xlsx", "2026-03-11-x.xlsx"):
+        (folder / name).write_bytes(b"x")
+    files, ignored = scan_lists(tmp_path)
+    assert [f.relative for f in files] == ["listes/sc/2026-03-11-x.xlsx"] and ignored == {}

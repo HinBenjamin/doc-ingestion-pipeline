@@ -82,13 +82,19 @@ def _column(header: list[str], words: str) -> int | None:
     return next((i for i, cell in enumerate(header) if words in cell.lower()), None)
 
 
-def _rows(table: list[list[str]], label: str) -> list[ListRow]:
+def _rows(table: list[list[str]], number: str) -> list[ListRow]:
+    """A renamed or missing column sets the whole file aside: read silently, it would publish a wave of changes."""
+    label = FDA_TABLES[number]
     header_at = next((i for i, row in enumerate(table) if _column(row, "nitrosamine name") is not None), None)
     if header_at is None:
-        return []
+        raise UnreadableList(f"tableau {number} : colonne « Nitrosamine Name » absente")
     header = table[header_at]
     name_at, origin_at = _column(header, "nitrosamine name"), _column(header, "source")
     category_at, value_at = _column(header, "potency category"), _column(header, "ai limit")
+    required = {"Source": origin_at, "AI Limit": value_at} | ({"Potency Category": category_at} if number == "1" else {})
+    for column, at in required.items():
+        if at is None:
+            raise UnreadableList(f"tableau {number} : colonne « {column} » absente")
     cell = lambda row, at: row[at] if at is not None and at < len(row) else ""  # noqa: E731
     header_unit = _HEADER_UNIT.search(cell(header, value_at))  # Table 2 writes "100", the unit is in the header
     rows: list[ListRow] = []
@@ -131,7 +137,7 @@ def read_fda(path: Path) -> tuple[list[ListRow], list[str]]:
             warnings.append(f"tableau inconnu ignoré : « {title} »")
             continue
         found_table_1 |= number == "1"
-        rows += _rows(table, FDA_TABLES[number])
+        rows += _rows(table, number)
     if not found_table_1:
         raise UnreadableList("tableau 1 introuvable")
     return rows, warnings

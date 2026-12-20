@@ -109,6 +109,7 @@ def test_cas_corrected_between_versions_is_not_a_change(tmp_path: Path) -> None:
     _sc(tmp_path, "2026-03-11", [("N-nitroso-N-methyl-1-naphthylmethylamine", "18", "296760-88-8")])
     build = build_registry(tmp_path, previous=None)
     assert build.changes == [] and len({v.cle for v in build.values}) == 1
+    assert {v.raison for v in build.values} == {"deux numéros CAS publiés pour ce nom : 269760-88-8, 296760-88-8"}
 
 
 def test_cell_with_two_names_links_through_either(tmp_path: Path) -> None:
@@ -122,3 +123,10 @@ def test_cell_with_two_names_links_through_either(tmp_path: Path) -> None:
     fda = next(v for v in values if v.source == "FDA" and "NIPEA" in v.substance)
     assert fda.substance == "N-nitroso-isopropylethylamine (NIPEA) or N-nitroso-ethylisopropylamine"  # shown verbatim
     assert fda.autres_noms == ["NEIPA", "N-nitroso-isopropylethylamine", "NIPEA", "N-nitroso-ethylisopropylamine"]
+
+
+def test_unreadable_alias_file_is_set_aside_and_night_goes_on(tmp_path: Path) -> None:
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-a", "100")])
+    (tmp_path / "nitrosamines.csv").write_text("name,cas\nx,\n", encoding="utf-8")
+    build = build_registry(tmp_path, previous=None)
+    assert build.rejected == {"nitrosamines.csv": "colonnes attendues : nom,cas,autres_noms"} and len(build.values) == 1
