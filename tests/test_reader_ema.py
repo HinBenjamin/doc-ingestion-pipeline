@@ -48,9 +48,8 @@ def test_cas_kept_only_when_it_looks_like_a_cas(tmp_path: Path) -> None:
 def test_two_names_with_a_slash_give_two_rows(tmp_path: Path) -> None:
     rows, _ = read_ema(_file(tmp_path, [{"name": "N-nitroso-pseudoephedrine/                          N-nitrosoephedrine",
                                          "ai": 1500, "smiles": " CC(N(C)N=O)C(O)c1ccccc1 "}]))
-    assert [(r.name, r.valeur, r.smiles) for r in rows] == [
-        ("N-nitroso-pseudoephedrine", "1500", "CC(N(C)N=O)C(O)c1ccccc1"),
-        ("N-nitrosoephedrine", "1500", "CC(N(C)N=O)C(O)c1ccccc1")]
+    assert [(r.name, r.valeur, r.smiles, r.cas) for r in rows] == [  # the pair's formula and CAS identify neither
+        ("N-nitroso-pseudoephedrine", "1500", "", ""), ("N-nitrosoephedrine", "1500", "", "")]
 
 
 def test_synonym_cell_splits_full_names_from_acronyms(tmp_path: Path) -> None:

@@ -82,7 +82,9 @@ def _rows(lines: list[tuple], sheet: str) -> tuple[list[ListRow], list[str]]:
         precision += [OTHER_LABEL] if other else ([f"catégorie {_text(get(CATEGORY))}"] if _text(get(CATEGORY)) else [])
         precision += [_text(get(NOTE))] if _text(get(NOTE)) else []
         cas = get(CAS).strip() if isinstance(get(CAS), str) else ""
-        smiles = _text(get(SMILES))
+        smiles = "" if _text(get(SMILES)).upper() == "NA" else _text(get(SMILES))
+        if len(names) > 1:  # one CAS and one formula for two molecules: they identify neither
+            cas = smiles = ""
         parts = [p.strip() for p in re.split(r"[,/]", _text(get(SYNONYM))) if p.strip() and p.strip() != "NA"]
         synonyms = tuple(p for p in parts if "nitros" in p.lower() and len(p) >= 10)
         for name in names:
@@ -91,7 +93,7 @@ def _rows(lines: list[tuple], sheet: str) -> tuple[list[ListRow], list[str]]:
                 name=name, acronym=acronym, origin=_text(get(SOURCE)), cas=cas if _CAS.match(cas) else "",
                 valeur="NMI" if verdict else limit[:40], unite="" if verdict else "ng/day", precision=" · ".join(precision),
                 extrait=" | ".join(t for t in (_text(c) for c in line) if t)[:2000], row_date=ema_row_date(get(PUBLISHED)),
-                smiles="" if smiles.upper() == "NA" else smiles, synonyms=synonyms,
+                smiles=smiles, synonyms=synonyms,
                 acronyms=tuple(p for p in parts if p not in synonyms), verdict=verdict,
             ))
     return rows, warnings

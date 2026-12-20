@@ -211,3 +211,14 @@ def test_rename_hint_names_every_candidate_up_to_three(tmp_path: Path) -> None: 
     _ema(other, "2026-10-01", [{"name": f"Mirabegron new {n}", "ai": 400, "source": "Mirabegron"} for n in "CDEF"])
     retraits = [c.note for c in build_registry(other, previous=None).changes if c.genre == "retrait"]
     assert retraits[0] == "peut-être renommée en « Mirabegron new C » ou « Mirabegron new D » ou « Mirabegron new E »" + HINT_TAIL
+
+
+def test_cas_of_a_two_name_cell_is_given_to_neither(tmp_path: Path) -> None:
+    # EMA writes one CAS for « pseudoephedrine / ephedrine »: given to both, it merged two molecules and their FDA rows
+    _ema(tmp_path, "2025-05-15", [{"name": "N-nitroso-pseudoephedrine/ N-nitrosoephedrine", "ai": 1500, "cas": "1850-88-0"}])
+    _sc(tmp_path, "2026-03-11", [("N-nitroso-pseudoephedrine", "1500", "1850-88-0")])
+    _fda(tmp_path, "2026-09-24", [("N-nitroso-ephedrine", "1500 ng/day")])
+    values = build_registry(tmp_path, previous=None).values
+    cle = {(v.source, v.substance): v.cle for v in values}
+    assert cle[("EMA", "N-nitrosoephedrine")] == cle[("FDA", "N-nitroso-ephedrine")] != cle[("SC", "N-nitroso-pseudoephedrine")]
+    assert {v.cas for v in values if v.source == "EMA"} == {""}
