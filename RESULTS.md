@@ -134,3 +134,38 @@ Ce que les vraies listes ont appris (tout est corrigé et testé) :
 6. **Révisions FDA « Multiple »** (notes, durées, déclaration) : elles ne nomment pas de substance. Listées par la mesure, pas comptées.
 
 Pas fait : la démonstration (5 nitrosamines en moins d'une minute chacune) avec l'équipe, et le contrôle sans réseau sur l'image Docker reconstruite.
+
+## Phase 3b : liste de l'EMA (20/12/2026)
+
+Listes ajoutées (provenance dans `eval/LISEZMOI.md`) : EMA 2025-05-15 (Rév. 9), 2025-12-01 (Rév. 11), 2026-06-01 (Rév. 13) et 2026-10-01 (Rév. 14), en plus des listes de la phase 3a. Clé de contrôle : 22 limites EMA, 6 paires « même molécule » et 5 « différentes » de plus. Elles ont été relevées par un agent neuf, qui n'a vu que les fichiers.
+
+| Critère (spec § 6.4) | Cible | Sans alias | Avec 4 lignes dans `nitrosamines.csv` |
+|---|---|---|---|
+| Changements annoncés retrouvés (+ lignes EMA marquées « new »/« update » ou datées entre deux versions) | 100 % | 109/109 | 109/109 |
+| Changement signalé à tort | 0 | 44 lignes à relire, dont 18 avec « peut-être un renommage » | 42, dont 16 |
+| Chiffre faux sans « à vérifier » | 0 | 0 | 0 |
+| Nitrosamines différentes fusionnées | 0 | 0/11 | 0/11 |
+| Même nitrosamine reconnue d'une liste à l'autre | ≥ 90 % | 15/18 (83 %) : **manqué** | 18/18 |
+
+Les 3 paires restées à part :
+- N-nitroso-salbutamol et N-nitroso-albuterol ;
+- N-nitroso-N-desmethyl-diphenhydramine et N-nitroso-desmethyl-diphenhydramine (déjà en phase 3a) ;
+- N-nitroso-benzathine (EMA) et N-nitroso-N,N'-dibenzylethanediamine (Santé Canada) : la benzathine *est* la N,N'-dibenzyléthylènediamine, mais aucun CAS, aucune formule ni aucun synonyme publié ne le dit.
+
+Lignes proposées à l'équipe réglementaire pour `nitrosamines.csv` (à valider par elle) : ces trois paires, plus celle de l'apixaban de la phase 3a.
+
+Les 42 changements sans annonce sont de vrais changements de la liste, que l'EMA ne marque pas :
+- 9 précisions reformulées (par exemple « CPDB ou LCD » devenu « LCDB ») ;
+- 4 substances d'origine corrigées (« Ritanovir » → « Ritonavir ») ;
+- 5 limites changées sur une ligne restée datée de 2023 (paroxétine 1300 → 1500, acide folique 1500 → NMI, méglumine 1500 → 100, vancomycine 1500 → NMI, benzydamine 400 → 1500) ;
+- 24 retraits et ajouts, surtout les renommages d'octobre 2026.
+
+Pour 8 de ces renommages, le registre écrit sur les deux lignes « peut-être renommée en … (même médicament d'origine, même limite) : vérifier ». Les autres se lisent un par un.
+
+Sur la dernière version de l'EMA : 274 lignes (272 cases, dont 2 à deux noms), 19 « NMI » (non mutagène : contrôlée selon ICH Q3A/B) et 1 case vide (« à vérifier »). 143 substances de l'EMA sont aussi dans la liste de Santé Canada ou de la FDA, et 74 dans les trois. Changements EMA trouvés sur toutes les versions : 68 ajouts, 13 retraits, 11 valeurs, 14 précisions, 4 substances d'origine.
+
+Ce que les vraies listes ont appris (tout est corrigé et testé) :
+1. **L'annexe est un fichier Excel** (l'ancienne adresse du PDF y redirige) : deux onglets, la ligne d'en-tête change d'un onglet et d'une révision à l'autre, et la date de version est dans le fichier.
+2. **Une case à deux noms** (« N-nitroso-pseudoephedrine / N-nitrosoephedrine ») a un seul CAS pour deux molécules. Donné aux deux noms, il les fusionnait, avec leurs lignes FDA. Le CAS et la formule d'une telle case ne sont plus donnés à aucun des deux.
+3. **Un synonyme publié peut désigner une autre ligne** : l'EMA (Rév. 13) donne « N-nitrosoephedrine » comme synonyme de la pseudoéphédrine, alors que la FDA en fait deux lignes. Deux noms qu'une liste publie sur deux lignes ne sont jamais réunis ; le registre l'écrit dans ses avertissements. Deux noms d'une même case peuvent rester une seule molécule (« aryl piperazine / desalkylquetiapine »).
+4. **Les marques de date** (« (new) », « (update) », « (note updated) ») ne valent que pour la révision qui les porte.

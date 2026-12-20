@@ -222,3 +222,20 @@ def test_cas_of_a_two_name_cell_is_given_to_neither(tmp_path: Path) -> None:
     cle = {(v.source, v.substance): v.cle for v in values}
     assert cle[("EMA", "N-nitrosoephedrine")] == cle[("FDA", "N-nitroso-ephedrine")] != cle[("SC", "N-nitroso-pseudoephedrine")]
     assert {v.cas for v in values if v.source == "EMA"} == {""}
+
+
+def test_synonym_never_merges_two_rows_another_list_keeps_apart(tmp_path: Path) -> None:
+    _ema(tmp_path, "2026-06-01", [{"name": "N-nitroso-pseudoephedrine", "ai": 1500, "synonym": "N-nitrosoephedrine"}])
+    _fda(tmp_path, "2026-09-24", [("N-nitroso-ephedrine", "1500 ng/day"), ("N-nitroso-pseudoephedrine", "1500 ng/day")])
+    cle = {(v.source, v.substance): v.cle for v in build_registry(tmp_path, previous=None).values}
+    assert cle[("FDA", "N-nitroso-ephedrine")] != cle[("FDA", "N-nitroso-pseudoephedrine")] == cle[("EMA", "N-nitroso-pseudoephedrine")]
+
+
+def test_names_of_one_two_name_cell_are_not_kept_apart(tmp_path: Path) -> None:
+    # EMA Rev. 9 « aryl piperazine / desalkylquetiapine » is one row, one molecule: Rev. 13 gives the second as a synonym
+    _ema(tmp_path, "2025-05-15", [{"name": "N-nitroso-aryl piperazine/ N-nitroso-desalkylquetiapine", "ai": 400}])
+    _ema(tmp_path, "2026-06-01", [{"name": "N-nitroso-aryl piperazine", "ai": 400, "synonym": "N-nitroso-desalkyl-quetiapine/ NDAQ"},
+                                  {"name": "N-nitroso-other", "ai": 18}])  # same row count: not a suspect version
+    build = build_registry(tmp_path, previous=None)
+    assert len({v.cle for v in build.values if v.substance != "N-nitroso-other"}) == 1
+    assert not [w for w in build.warnings if "même liste" in w]

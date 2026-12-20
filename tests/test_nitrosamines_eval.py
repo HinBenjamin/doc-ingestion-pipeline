@@ -48,3 +48,52 @@ def test_wrong_figure_fails(tmp_path: Path) -> None:
     make_sc_version(inbox, "2026-01-10", [("N-nitroso-a", "100")])
     key = _key(tmp_path, [{"source": "SC", "version": "2026-01-10", "substance": "N-nitroso-a", "valeur": "18", "unite": "ng/day"}])
     assert main(["--inbox", str(inbox), "--key", str(key)]) == 1
+
+
+from conftest import make_ema_version  # noqa: E402
+
+EMA_KEY = {"source": "EMA", "version": "2026-10-01", "substance": "N-nitroso-a", "valeur": "1500", "unite": "ng/day"}
+
+
+def test_ema_marked_rows_are_announced(tmp_path: Path, capsys) -> None:
+    inbox = tmp_path / "inbox"
+    make_ema_version(inbox, "2026-06-01", [{"name": "N-nitroso-a", "ai": 400}])
+    make_ema_version(inbox, "2026-10-01", [{"name": "N-nitroso-a", "ai": 1500, "pub": "01 July 2023 (update)"},
+                                           {"name": "N-nitroso-b", "ai": 400, "pub": "01 October 2026 (new)"}])
+    assert main(["--inbox", str(inbox), "--key", str(_key(tmp_path, [EMA_KEY]))]) == 0
+    out = capsys.readouterr().out
+    assert "Changements annoncés retrouvés : 2/2" in out and "à relire un par un (cible : 0 signalé à tort) : 0" in out
+
+
+def test_ema_new_row_linked_by_key_counts_as_linked_rename(tmp_path: Path, capsys) -> None:
+    inbox = tmp_path / "inbox"
+    make_ema_version(inbox, "2026-06-01", [{"name": "N-nitroso-a", "ai": 1500, "smiles": "CN(C)N=O"}])
+    make_ema_version(inbox, "2026-10-01", [{"name": "N-nitroso-a-renamed", "ai": 1500, "smiles": "CN(C)N=O",
+                                            "pub": "01 October 2026 (new)"}])
+    key = dict(EMA_KEY, substance="N-nitroso-a-renamed")
+    assert main(["--inbox", str(inbox), "--key", str(_key(tmp_path, [key]))]) == 0
+    out = capsys.readouterr().out
+    assert "Changements annoncés retrouvés : 1/1" in out and "  renommage relié : EMA 2026-10-01 : N-nitroso-a-renamed" in out
+
+
+def test_unexplained_changes_show_their_rename_note(tmp_path: Path, capsys) -> None:
+    inbox = tmp_path / "inbox"
+    make_ema_version(inbox, "2026-06-01", [{"name": "N-deshydroxyethyl-N-nitroso dasatinib", "ai": 400, "source": "Dasatinib"}])
+    make_ema_version(inbox, "2026-10-01", [{"name": "N-nitroso-N-deshydroxyethyl-dasatinib", "ai": 400, "source": "Dasatinib"}])
+    key = dict(EMA_KEY, substance="N-nitroso-N-deshydroxyethyl-dasatinib", valeur="400")
+    main(["--inbox", str(inbox), "--key", str(_key(tmp_path, [key]))])
+    out = capsys.readouterr().out
+    assert ": 2, dont 2 avec l'avertissement « peut-être un renommage »" in out
+    assert "    peut-être renommée en « N-nitroso-N-deshydroxyethyl-dasatinib »" in out
+
+
+def test_a_name_with_its_own_rows_is_measured_by_them_not_by_a_synonym(tmp_path: Path, capsys) -> None:
+    # EMA Rev. 13 cites ephedrine as a synonym of pseudoephedrine; the registry keeps the two apart (FDA has two rows)
+    inbox = tmp_path / "inbox"
+    make_ema_version(inbox, "2026-06-01", [{"name": "N-nitroso-pseudoephedrine", "ai": 1500, "synonym": "N-nitrosoephedrine"},
+                                           {"name": "N-nitrosoephedrine", "ai": 1500}])
+    make_sc_version(inbox, "2026-01-10", [("N-nitroso-pseudoephedrine", "1500"), ("N-nitrosoephedrine", "1500")])
+    key = _key(tmp_path, [dict(EMA_KEY, version="2026-06-01", substance="N-nitrosoephedrine"),
+                          {"differentes": ["N-nitroso-pseudoephedrine", "N-nitrosoephedrine"]}])
+    main(["--inbox", str(inbox), "--key", str(key)])
+    assert "Clé : nitrosamines différentes fusionnées : 0 (cible 0)" in capsys.readouterr().out

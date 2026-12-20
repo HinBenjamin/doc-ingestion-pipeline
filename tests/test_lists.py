@@ -126,3 +126,12 @@ def test_identical_smiles_links_two_names() -> None:
 def test_empty_smiles_never_links() -> None:  # Review Focus 2
     keys = KeyResolver([NameRow(("A-nitroso",), "", smiles=""), NameRow(("B-nitroso",), "", smiles="")])
     assert keys.key("A-nitroso", "") != keys.key("B-nitroso", "")
+
+
+def test_two_rows_of_one_list_are_never_merged() -> None:
+    # EMA Rev. 13 gives « N-nitrosoephedrine » as a synonym of pseudoephedrine; FDA lists them as two rows
+    rows = [NameRow(("N-nitroso-pseudoephedrine", "N-nitrosoephedrine"), ""), NameRow(("N-nitroso-pseudoephedrine",), "1850-88-0")]
+    keys = KeyResolver(rows, apart=[{"N-nitroso-ephedrine", "N-nitroso-pseudoephedrine"}])
+    assert keys.key("N-nitrosoephedrine", "") != keys.key("N-nitroso-pseudoephedrine", "1850-88-0")
+    assert keys.key("N-nitroso-pseudoephedrine", "") == keys.key("N-nitroso-pseudoephedrine", "1850-88-0")
+    assert any("deux lignes d'une même liste" in w for w in keys.warnings)

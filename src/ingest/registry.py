@@ -158,7 +158,10 @@ def build_registry(inbox: Path, previous: list[ValueRecord] | None) -> RegistryB
         shared = Counter(row.smiles for row in rows if row.smiles)
         names += [NameRow((row.name, *(n for n, _ in alternative_names(row.name)), *row.synonyms), row.cas,
                           smiles=row.smiles if shared[row.smiles] == 1 else "") for row in rows]
-    keys = KeyResolver(names + aliases)
+    # names of one cell (« A / B ») may be one molecule: only rows a list publishes separately keep names apart
+    cells = [Counter(row.extrait for row in rows) for _, rows in accepted]
+    apart = [{row.name for row in rows if cell[row.extrait] == 1} for cell, (_, rows) in zip(cells, accepted)]
+    keys = KeyResolver(names + aliases, apart=apart)
     build.warnings += alias_warnings + keys.warnings
     known = {(v.source, v.fichier) for v in previous or []}
     by_source: dict[str, list[list[ValueRecord]]] = defaultdict(list)
