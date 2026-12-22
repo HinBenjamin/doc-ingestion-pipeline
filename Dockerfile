@@ -17,6 +17,13 @@ COPY src ./src
 RUN pip install --no-deps .
 
 RUN docling-tools models download layout tableformer -o /models
+# Docling downloads "main": a truncated or changed model reads PDFs badly without any error.
+COPY deploy/models.sha256 /models.sha256
+RUN sha256sum -c /models.sha256
+
+# Most avis use Arial, Helvetica or Times without embedding them: with no font, the layout model sees empty boxes.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-liberation fonts-liberation-sans-narrow \
+    && rm -rf /var/lib/apt/lists/*
 
 # Fixed uid: the host folders /var/lib/veille/{published,cache} belong to 10001.
 RUN groupadd --system --gid 10001 ingest && useradd --system --uid 10001 --gid ingest --no-create-home ingest \
@@ -25,4 +32,5 @@ USER ingest
 
 ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 DOCLING_ARTIFACTS_PATH=/models TABLE_MODE=accurate
 
-ENTRYPOINT ["ingest", "build", "--inbox", "/inbox", "--cache", "/cache", "--published", "/published", "--reports", "/published/reports"]
+# A folder of its own: /cache itself holds the conversions made without fonts (image 1.0.0).
+ENTRYPOINT ["ingest", "build", "--inbox", "/inbox", "--cache", "/cache/polices", "--published", "/published", "--reports", "/published/reports"]

@@ -2,7 +2,9 @@
 # Proves the image builds a corpus with no network at all.
 # Usage: deploy/check-offline.sh <public.pdf> <interne.pdf> [image]
 set -euo pipefail
-public_pdf=$1 interne_pdf=$2 image=${3:-doc-ingestion-pipeline:1.0.0}
+public_pdf=$1 interne_pdf=$2 image=${3:-doc-ingestion-pipeline:1.1.0}
+docker run --rm --network none --entrypoint sha256sum "$image" -c --quiet /models.sha256 \
+  || { echo "ÉCHEC : modèles abîmés dans l'image, la recharger (docker load)"; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/inbox/public" "$work/inbox/interne" "$work/published"
