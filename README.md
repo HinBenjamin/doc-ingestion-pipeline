@@ -1,11 +1,11 @@
 # doc-ingestion-pipeline
 
-Transforme les avis ANSES (PDF) en deux fichiers lus par [secure-rag-router](../rag_fast) :
+Transforme les avis ANSES (PDF) en deux fichiers lus par [secure-rag-router](https://github.com/HinBenjamin/secure-rag-router) :
 
 - `corpus.jsonl` : un morceau de texte par ligne, avec sa page (`fichier.pdf#page=N`) ;
 - `documents.jsonl` : un avis par ligne, avec son numéro de saisine, sa date et sa section « Conclusions et recommandations » extraite telle quelle.
 
-Conception : `../rag_fast/docs/superpowers/specs/2026-12-17-doc-ingestion-pipeline-design.md`.
+Conception : [document de conception](https://github.com/HinBenjamin/secure-rag-router/blob/main/docs/superpowers/specs/2026-12-17-doc-ingestion-pipeline-design.md).
 
 ## Installation
 
@@ -43,3 +43,7 @@ inbox/
 - Le sous-dossier fixe le niveau d'accès. Un PDF ailleurs est ignoré et signalé dans le rapport.
 - Titre, numéro de saisine et date sont lus dans les 3 premières pages. Un champ introuvable devient un avertissement ; une date introuvable vaut « s.d. ».
 - `sources-hal.csv` liste les 31 avis pris sur HAL (anses.hal.science), l'archive ouverte où l'ANSES dépose ses avis, sous licence CC BY-NC-ND 4.0 (usage non commercial, fichiers non modifiés). Les PDF ne sont pas versionnés.
+
+## Licence
+
+Code sous licence [MIT](LICENSE). Les avis cités et leurs extraits restent soumis à la licence de leurs éditeurs.
