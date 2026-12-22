@@ -256,3 +256,11 @@ def test_rename_note_keeps_its_tail_with_long_names(tmp_path: Path) -> None:
     notes = [c.note for c in build_registry(tmp_path, previous=None).changes if c.note]
     assert len(notes) == 4
     assert all(n.endswith(": vérifier") and len(n) <= 200 and n.count("«") == n.count("»") for n in notes)
+
+
+def test_a_synonym_with_its_own_fiche_is_not_shown_as_another_name(tmp_path: Path) -> None:
+    # EMA Rev. 13 cites ephedrine as a synonym of pseudoephedrine; FDA lists both: the pseudoephedrine title must not name ephedrine
+    _ema(tmp_path, "2026-06-01", [{"name": "N-nitroso-pseudoephedrine", "ai": 1500, "synonym": "N-nitrosoephedrine, N-nitroso-PSE-x"}])
+    _fda(tmp_path, "2026-09-24", [("N-nitroso-ephedrine", "1500 ng/day"), ("N-nitroso-pseudoephedrine", "1500 ng/day")])
+    ema = next(v for v in build_registry(tmp_path, previous=None).values if v.source == "EMA")
+    assert ema.autres_noms == ["N-nitroso-PSE-x"]

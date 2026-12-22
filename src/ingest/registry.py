@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingest.contract import ChangeRecord, ValueRecord, parse_number
-from ingest.lists import (ALIASES_FILE, KeyResolver, ListFile, ListRow, NameRow, UnreadableList, alternative_names, load_aliases,
-                          scan_lists)
+from ingest.lists import (ALIASES_FILE, KeyResolver, ListFile, ListRow, NameRow, UnreadableList, alternative_names, fold_name,
+                          load_aliases, scan_lists)
 from ingest.reader_ema import EMA_URL, read_ema
 from ingest.reader_fda import FDA_URL, read_fda
 from ingest.reader_sc import SC_URL, read_health_canada
@@ -166,8 +166,14 @@ def build_registry(inbox: Path, previous: list[ValueRecord] | None) -> RegistryB
     build.warnings += alias_warnings + keys.warnings
     known = {(v.source, v.fichier) for v in previous or []}
     by_source: dict[str, list[list[ValueRecord]]] = defaultdict(list)
+    named = {fold_name(row.name) for _, rows in accepted for row in rows}
+
+    def _own(record: ValueRecord) -> ValueRecord:  # a name with its own fiche elsewhere is not shown as another name
+        others = [n for n in record.autres_noms if fold_name(n) not in named or keys.key(n, "") == record.cle]
+        return record if others == record.autres_noms else record.model_copy(update={"autres_noms": others})
+
     for file, rows in accepted:
-        records = [_record(file, row, keys) for row in rows]
+        records = [_own(_record(file, row, keys)) for row in rows]
         build.values += records
         by_source[file.source].append(records)
     for versions in by_source.values():
