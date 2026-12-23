@@ -7,6 +7,7 @@ takes the generique value; an unknown key, a bad pattern or a bad value stops th
 import os
 import re
 import tomllib
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -28,6 +29,11 @@ class Profil:
     resume_prefere: tuple[str, ...]
     resume_fin: Literal["majuscules", "intertitre"]
     resume_introuvable: str
+
+
+def _fold(word: str) -> str:
+    """Headings are compared lowercased and without accents: the profile's words must be too."""
+    return unicodedata.normalize("NFKD", word).encode("ascii", "ignore").decode().lower()
 
 
 def _read(path: Path) -> dict:
@@ -63,10 +69,13 @@ def load_profil(name: str | None = None, path: Path | None = None) -> Profil:
         motif = re.compile(ref["motif"]) if ref["motif"] else None
     except re.error as exc:
         raise ValueError(f"profil {path}: reference.motif invalide ({exc})") from exc
+    groups = [int(g) for g in re.findall(r"\{(\d+)\}", ref["format"])]
+    if groups and (motif is None or max(groups) > motif.groups):
+        raise ValueError(f"profil {path}: reference.format cite un groupe absent de reference.motif")
     return Profil(
         reference_motif=motif, reference_format=ref["format"], reference_introuvable=ref["introuvable"],
-        titre_ancre=titre["ancre"], titre_marqueur=titre["marqueur"], titre_prefixe=titre["prefixe"],
-        resume_titres=tuple(resume["titres"]), resume_prefere=tuple(resume["prefere"]),
+        titre_ancre=_fold(titre["ancre"]), titre_marqueur=_fold(titre["marqueur"]), titre_prefixe=titre["prefixe"],
+        resume_titres=tuple(map(_fold, resume["titres"])), resume_prefere=tuple(map(_fold, resume["prefere"])),
         resume_fin=resume["fin"], resume_introuvable=resume["introuvable"],
     )
 

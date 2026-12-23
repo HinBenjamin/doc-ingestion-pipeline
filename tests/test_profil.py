@@ -37,7 +37,9 @@ def test_client_file_may_hold_site_sections(tmp_path):
 
 
 @pytest.mark.parametrize("text", ['[reference]\nmotif = "("\n', '[resume]\nfin = "page"\n',
-                                  '[autre]\nx = 1\n', '[resume]\ninconnu = 1\n', '[resume]\ntitres = "conclusion"\n'])
+                                  '[autre]\nx = 1\n', '[resume]\ninconnu = 1\n', '[resume]\ntitres = "conclusion"\n',
+                                  '[reference]\nmotif = \'(\\d{4})-(\\d{3})\'\nformat = "{1}-{3}"\n',
+                                  '[reference]\nformat = "{1}"\n'])
 def test_invalid_profile_raises(tmp_path, text):
     f = tmp_path / "p.toml"
     f.write_text(text, encoding="utf-8")
@@ -48,3 +50,10 @@ def test_invalid_profile_raises(tmp_path, text):
 def test_unknown_name_raises():
     with pytest.raises(ValueError):
         load_profil("inconnu")
+
+
+def test_profile_words_are_folded(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text('[titre]\nancre = "Note"\nmarqueur = "Relative"\n[resume]\ntitres = ["Synthèse"]\nprefere = ["Équipe"]\n', encoding="utf-8")
+    p = load_profil(path=f)
+    assert (p.titre_ancre, p.resume_titres, p.resume_prefere) == ("note", ("synthese",), ("equipe",))
