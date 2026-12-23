@@ -14,7 +14,7 @@ def _chunk(content: str = "Texte.", kind: str = "text", page: int = 1, last_page
 
 
 def _stats(**overrides) -> DocStats:
-    values = dict(file="avis.pdf", pages=1, chunks=1, chars=2000, conclusions=500)
+    values = dict(file="avis.pdf", pages=1, chunks=1, chars=2000, summary=500)
     values.update(overrides)
     return DocStats(**values)
 
@@ -43,9 +43,12 @@ def test_multi_page_table_is_warning() -> None:
 
 
 def test_missing_conclusions_is_warning() -> None:
-    report = check([_chunk()], [_stats(conclusions=0)])
+    from ingest.profil import load_profil
+
+    report = check([_chunk()], [_stats(summary=0)], load_profil("anses"))
     assert report.blocking == []
-    assert any("conclusions" in message for message in report.warnings)
+    assert "avis.pdf : conclusions introuvables" in report.warnings
+    assert "avis.pdf : résumé introuvable" in check([_chunk()], [_stats(summary=0)]).warnings
 
 
 def test_corrupt_pdf_recorded_others_processed(avis_pdf: Path, tmp_path: Path) -> None:

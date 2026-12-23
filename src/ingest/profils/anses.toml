@@ -1,6 +1,6 @@
 # Profil Anses : avis de l'agence (saisine AAAA-SA-NNNN, « AVIS relatif à … », conclusions de l'agence).
 [reference]
-motif = '\b(\d{4})\s*-\s*SA\s*-\s*(\d{4})\b'
+motif = '(?i)\b(\d{4})\s*-\s*SA\s*-\s*(\d{4})\b'
 format = "{1}-SA-{2}"
 introuvable = "saisine introuvable"
 

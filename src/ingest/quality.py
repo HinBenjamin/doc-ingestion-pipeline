@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ingest.chunking import TRUNCATED
 from ingest.contract import Chunk
+from ingest.profil import Profil, load_profil
 
 _CONTENT_MAX = 10_000
 _MIN_CHARS_PER_PAGE = 300  # below this the text layer is probably missing or broken
@@ -17,7 +18,7 @@ class DocStats:
     pages: int = 0
     chunks: int = 0
     chars: int = 0
-    conclusions: int | None = None  # None: not extracted by this variant
+    summary: int | None = None  # None: not extracted by this variant
     error: str = ""
 
 
@@ -77,7 +78,7 @@ def table_suspect(markdown: str) -> bool:
     return False
 
 
-def check(chunks: list[Chunk], docs: list[DocStats]) -> QualityReport:
+def check(chunks: list[Chunk], docs: list[DocStats], profil: Profil | None = None) -> QualityReport:
     report = QualityReport(docs=docs)
     pages_with_chunks: dict[str, set[int]] = {}
     for chunk in chunks:
@@ -103,6 +104,6 @@ def check(chunks: list[Chunk], docs: list[DocStats]) -> QualityReport:
             report.warnings.append(f"{doc.file} : {len(missing)} page(s) sans morceau ({shown})")
         if doc.pages and doc.chars / doc.pages < _MIN_CHARS_PER_PAGE:
             report.warnings.append(f"{doc.file} : extraction courte ({doc.chars // doc.pages} caractères par page)")
-        if doc.conclusions == 0:
-            report.warnings.append(f"{doc.file} : conclusions introuvables")
+        if doc.summary == 0:
+            report.warnings.append(f"{doc.file} : {(profil or load_profil()).resume_introuvable}")
     return report

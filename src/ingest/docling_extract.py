@@ -1,4 +1,4 @@
-"""The "after" variant: Docling layout and tables, page-safe chunks, verbatim conclusions."""
+"""The "after" variant: Docling layout and tables, page-safe chunks, verbatim summary section."""
 
 import hashlib
 import os
@@ -13,9 +13,10 @@ from ingest.chunking import split_by_page, split_table_markdown
 from ingest.contract import TABLE_WARNING, Chunk, SourceInfo
 from ingest.fetch import sha256_file
 from ingest.manifest import ManifestEntry
+from ingest.profil import Profil
 from ingest.quality import table_suspect
 
-_CONCLUSIONS_MAX = 20_000
+_SUMMARY_MAX = 20_000
 _TABLE_MAX = 4_000
 
 
@@ -120,7 +121,10 @@ def docling_chunks(doc: DoclingDocument, entry: SourceInfo | ManifestEntry, max_
     return chunks
 
 
-def _ends_conclusions(title: str) -> bool:
+def _ends_summary(title: str, rule: str) -> bool:
+    """"intertitre": any next heading ends it; "majuscules" (Anses): an all-caps heading or an annex one."""
+    if rule == "intertitre":
+        return True
     letters = [c for c in title if c.isalpha()]
     all_caps = len(letters) >= 3 and all(c.isupper() for c in letters)
     return all_caps or _fold(title).lstrip("0123456789. ").startswith(_END_MARKERS)
@@ -129,18 +133,18 @@ def _ends_conclusions(title: str) -> bool:
 _END_MARKERS = ("annexe", "bibliograph", "mots-cl", "references")
 
 
-def extract_conclusions(doc: DoclingDocument) -> str:
-    """Verbatim text of the agency's conclusions section (else the first "conclusion" one), subheadings
-    included, up to the next all-caps title or annex/bibliography; "" if there is none.
+def extract_summary(doc: DoclingDocument, profil: Profil) -> str:
+    """Verbatim text of the summary section: the first heading holding a word of resume_titres, preferring
+    one that also holds a word of resume_prefere; up to the end rule (resume_fin); "" if there is none.
 
-    Docling puts every heading at level 1, so levels cannot delimit the section: ANSES avis
+    Docling puts every heading at level 1, so levels cannot delimit the section: Anses avis
     write their main parts in capitals ("4. CONCLUSIONS ...", "MOTS-CLES", "ANNEXES").
     """
     headings = [item.text for item, _ in doc.iterate_items() if isinstance(item, (SectionHeaderItem, TitleItem))]
-    candidates = [h for h in headings if "conclusion" in _fold(h)]
-    # Reports also hold "Analyse et conclusions du CES/GT": the agency's own section comes first.
-    agency = [h for h in candidates if "agence" in _fold(h) or "anses" in _fold(h)]
-    start = (agency or candidates or [None])[0]
+    candidates = [h for h in headings if any(word in _fold(h) for word in profil.resume_titres)]
+    # Anses reports also hold "Analyse et conclusions du CES/GT": the agency's own section comes first.
+    preferred = [h for h in candidates if any(word in _fold(h) for word in profil.resume_prefere)]
+    start = (preferred or candidates or [None])[0]
     parts: list[str] | None = None
     for item, _ in doc.iterate_items():
         is_heading = isinstance(item, (SectionHeaderItem, TitleItem))
@@ -150,9 +154,9 @@ def extract_conclusions(doc: DoclingDocument) -> str:
             continue
         if parts is None:
             continue
-        if is_heading and _ends_conclusions(item.text):
+        if is_heading and _ends_summary(item.text, profil.resume_fin):
             break
         if isinstance(item, TextItem) and item.text.strip():
             parts.append(item.text.strip())
     text = "\n\n".join(parts or [])
-    return text if len(text) <= _CONCLUSIONS_MAX else text[: _CONCLUSIONS_MAX - 1] + "…"
+    return text if len(text) <= _SUMMARY_MAX else text[: _SUMMARY_MAX - 1] + "…"
