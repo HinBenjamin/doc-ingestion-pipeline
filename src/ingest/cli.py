@@ -12,6 +12,7 @@ from ingest.fetch import fetch_all
 from ingest.inbox import LEVELS, InboxFile, load_overrides, scan_inbox
 from ingest.manifest import load_manifest
 from ingest.metadata import describe
+from ingest.profil import Profil, resolve_profil
 from ingest.publish import AlreadyRunning, previous_values, release, run_lock, write_status
 from ingest.registry import RegistryBuild, build_registry
 from ingest.quality import DocStats, check
@@ -43,28 +44,29 @@ def _items(args: argparse.Namespace) -> tuple[list[_Item], list[str], list[str],
         return items, override_warnings, blocking, ignored, overrides
     items = []
     for entry in load_manifest(args.manifest):
-        source = SourceInfo(file=entry.file, title=entry.title, saisine=entry.saisine,
+        source = SourceInfo(file=entry.file, title=entry.title, reference=entry.saisine,
                             published_at=entry.published_at, classification=entry.classification)
         items.append(_Item(file=entry.file, path=args.raw / entry.file, source=source))
     return items, [], [], {}, {}
 
 
-def _extract(args: argparse.Namespace, item: _Item, overrides: dict) -> tuple[list, SourceInfo, str | None, int, list[str]]:
-    """(chunks, source info, conclusions or None, page count, warnings) for one PDF."""
+def _extract(args: argparse.Namespace, item: _Item, overrides: dict,
+             profil: Profil) -> tuple[list, SourceInfo, str | None, int, list[str]]:
+    """(chunks, source info, summary or None, page count, warnings) for one PDF."""
     if args.variant == "baseline":
         from pypdf import PdfReader
 
         from ingest.baseline import baseline_chunks
 
         return baseline_chunks(item.path, item.source), item.source, None, len(PdfReader(item.path).pages), []
-    from ingest.docling_extract import docling_chunks, extract_conclusions, parse_cached
+    from ingest.docling_extract import docling_chunks, extract_summary, parse_cached
 
     doc = parse_cached(item.path, args.cache)
     warnings: list[str] = []
     source = item.source
     if source is None:
-        source, warnings = describe(doc, item.inbox_file, overrides.get(item.file, {}))
-    return docling_chunks(doc, source), source, extract_conclusions(doc), len(doc.pages), warnings
+        source, warnings = describe(doc, item.inbox_file, overrides.get(item.file, {}), profil)
+    return docling_chunks(doc, source), source, extract_summary(doc, profil), len(doc.pages), warnings
 
 
 def _level(file: str, items: list[_Item]) -> str:
@@ -102,6 +104,7 @@ def _build(args: argparse.Namespace) -> int:
 
 
 def _build_locked(args: argparse.Namespace) -> int:
+    profil = resolve_profil()
     items, warnings, global_blocking, ignored, overrides = _items(args)
     records_by_file: dict[str, list] = {}
     documents: dict[str, DocumentRecord] = {}
@@ -110,12 +113,12 @@ def _build_locked(args: argparse.Namespace) -> int:
         doc_stats = DocStats(file=item.file)
         stats.append(doc_stats)
         try:
-            chunks, source, conclusions, doc_stats.pages, doc_warnings = _extract(args, item, overrides)
+            chunks, source, summary, doc_stats.pages, doc_warnings = _extract(args, item, overrides, profil)
             records_by_file[item.file] = [chunk.to_record() for chunk in chunks]
             documents[item.file] = DocumentRecord(
-                file=source.file, title=source.title, saisine=source.saisine,
+                file=source.file, title=source.title, reference=source.reference,
                 published_at=source.published_at, classification=source.classification,
-                conclusions=conclusions or "",
+                summary=summary or "",
             )
         except Exception as exc:  # third-party parsers raise anything: set this PDF aside, keep going
             doc_stats.error = f"{type(exc).__name__}: {exc}"[:300]
@@ -124,12 +127,12 @@ def _build_locked(args: argparse.Namespace) -> int:
         warnings += doc_warnings
         doc_stats.chunks = len(chunks)
         doc_stats.chars = sum(len(chunk.content) for chunk in chunks)
-        doc_stats.conclusions = None if conclusions is None else len(conclusions)
+        doc_stats.summary = None if summary is None else len(summary)
         all_chunks += chunks
         print(f"{item.file}: {len(chunks)} morceaux", file=sys.stderr)
 
     registry = build_registry(args.inbox, previous_values(args.published)) if args.inbox else RegistryBuild()
-    report = check(all_chunks, stats)
+    report = check(all_chunks, stats, profil)
     report.blocking[:0] = global_blocking
     report.warnings[:0] = warnings + registry.warnings
     report.rejected.update({path: [reason] for path, reason in ignored.items()})
@@ -181,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "fetch":
             return _fetch(args)
         if args.inbox and args.variant != "docling":
-            raise ValueError("--inbox demande la variante docling (titre, saisine et date sont lus par Docling)")
+            raise ValueError("--inbox demande la variante docling (titre, référence et date sont lus par Docling)")
         return _build(args)
     except AlreadyRunning as exc:
         print(f"Arrêt : {exc}", file=sys.stderr)

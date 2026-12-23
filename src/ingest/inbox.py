@@ -64,7 +64,8 @@ def scan_inbox(inbox: Path) -> tuple[list[InboxFile], list[str], dict[str, str]]
 
 
 def load_overrides(inbox: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
-    """metadonnees.csv (fichier,titre,saisine,date): non-empty cells override what is read in the PDF."""
+    """metadonnees.csv (fichier,titre,reference,date; the older "saisine" column is still read): non-empty
+    cells override what is read in the PDF."""
     path = inbox / OVERRIDES_FILE
     if not path.exists():
         return {}, []
@@ -76,13 +77,14 @@ def load_overrides(inbox: Path) -> tuple[dict[str, dict[str, str]], list[str]]:
             if not file:
                 warnings.append(f"{OVERRIDES_FILE} ligne {line_number} : colonne « fichier » vide")
                 continue
-            values = {key: (row.get(key) or "").strip() for key in ("titre", "saisine", "date")}
+            values = {key: (row.get(key) or "").strip() for key in ("titre", "reference", "date")}
+            values["reference"] = values["reference"] or (row.get("saisine") or "").strip()
             if values["date"] and not _ISO_DATE.fullmatch(values["date"]):
                 warnings.append(
                     f"{OVERRIDES_FILE} ligne {line_number} : date invalide « {values['date']} » (attendu AAAA-MM-JJ)"
                 )
                 values["date"] = ""
             values["titre"] = values["titre"][:_NAME_MAX]
-            values["saisine"] = values["saisine"][:40]
+            values["reference"] = values["reference"][:40]
             overrides[file] = {key: value for key, value in values.items() if value}
     return overrides, warnings

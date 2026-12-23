@@ -51,10 +51,10 @@ class DocumentRecord(BaseModel):
 
     file: str = Field(min_length=1, max_length=200)
     title: str = Field(min_length=1, max_length=200)
-    saisine: str = Field(default="", max_length=40)
+    reference: str = Field(default="", max_length=40)
     published_at: str = Field(min_length=1, max_length=20)
     classification: Classification
-    conclusions: str = Field(default="", max_length=20_000)
+    summary: str = Field(default="", max_length=20_000)
 
     @field_validator("file")
     @classmethod
@@ -134,11 +134,11 @@ def parse_number(valeur: str, source: str) -> float | None:
 
 @dataclass(frozen=True)
 class SourceInfo:
-    """What the chunker and the fiche need about one avis, whatever its source (inbox or manifest)."""
+    """What the chunker and the fiche need about one document, whatever its source (inbox or manifest)."""
 
     file: str
     title: str
-    saisine: str
+    reference: str
     published_at: str
     classification: Classification
 

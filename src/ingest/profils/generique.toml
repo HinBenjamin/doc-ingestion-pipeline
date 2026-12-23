@@ -1,0 +1,16 @@
+# Profil par défaut : documents PDF quelconques.
+[reference]
+motif = ""            # vide : pas de référence cherchée, pas d'avertissement
+format = ""
+introuvable = "référence introuvable"
+
+[titre]
+ancre = ""            # vide : premier titre, puis premier intertitre
+marqueur = ""
+prefixe = ""
+
+[resume]
+titres = ["conclusion", "synthese", "resume"]
+prefere = []
+fin = "intertitre"
+introuvable = "résumé introuvable"

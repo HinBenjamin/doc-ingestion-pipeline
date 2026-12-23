@@ -44,14 +44,15 @@ def test_baseline_chunks_keep_page_and_size(avis_pdf: Path, entry) -> None:
 
 @pytest.mark.slow
 def test_docling_fixture_yields_table_chunk_and_conclusions(avis_pdf: Path, entry, tmp_path: Path) -> None:
-    from ingest.docling_extract import docling_chunks, extract_conclusions, parse_cached
+    from ingest.docling_extract import docling_chunks, extract_summary, parse_cached
+    from ingest.profil import load_profil
 
     doc = parse_cached(avis_pdf, tmp_path / "cache")
     chunks = docling_chunks(doc, entry)
     tables = [chunk for chunk in chunks if chunk.kind == "table"]
     assert tables and tables[0].page == 1 and "0,05" in tables[0].content
     assert all(chunk.page in (1, 2) for chunk in chunks)
-    conclusions = extract_conclusions(doc)
+    conclusions = extract_summary(doc, load_profil("anses"))
     assert "inférieure à la DJA" in conclusions
     assert "experts" not in conclusions
 
@@ -75,7 +76,7 @@ def test_rebuild_is_identical_and_uses_cache(avis_pdf: Path, tmp_path: Path, mon
     for name in ("corpus.jsonl", "documents.jsonl"):
         assert (tmp_path / "pub1" / "current" / name).read_bytes() == (tmp_path / "pub2" / "current" / name).read_bytes()
     [fiche] = [json.loads(line) for line in (tmp_path / "pub1" / "current" / "documents.jsonl").read_text().splitlines()]
-    assert "inférieure à la DJA" in fiche["conclusions"]
+    assert "inférieure à la DJA" in fiche["summary"]
 
 
 def test_split_table_of_empty_table_yields_nothing() -> None:
@@ -95,7 +96,8 @@ def test_split_table_with_huge_header_stays_under_limit() -> None:
 def test_conclusions_prefer_the_agency_section() -> None:
     from docling_core.types.doc import DocItemLabel, DoclingDocument
 
-    from ingest.docling_extract import extract_conclusions
+    from ingest.docling_extract import extract_summary
+    from ingest.profil import load_profil
 
     doc = DoclingDocument(name="avis")
     for heading, text in [
@@ -105,7 +107,42 @@ def test_conclusions_prefer_the_agency_section() -> None:
     ]:
         doc.add_heading(text=heading, level=1)
         doc.add_text(label=DocItemLabel.TEXT, text=text)
-    assert extract_conclusions(doc) == "L'Agence recommande de baisser la LMR."
+    assert extract_summary(doc, load_profil("anses")) == "L'Agence recommande de baisser la LMR."
+
+
+def _doc(sections):
+    from docling_core.types.doc import DocItemLabel, DoclingDocument
+
+    doc = DoclingDocument(name="doc")
+    for heading, text in sections:
+        doc.add_heading(text=heading, level=1)
+        doc.add_text(label=DocItemLabel.TEXT, text=text)
+    return doc
+
+
+_LOWERCASE = [("Conclusion", "Le projet est rentable."), ("Discussion des risques", "Les coûts peuvent varier.")]
+
+
+def test_summary_ends_at_next_heading_with_intertitre() -> None:
+    from ingest.docling_extract import extract_summary
+    from ingest.profil import load_profil
+
+    assert extract_summary(_doc(_LOWERCASE), load_profil("generique")) == "Le projet est rentable."
+
+
+def test_summary_runs_past_lowercase_heading_with_majuscules() -> None:
+    from ingest.docling_extract import extract_summary
+    from ingest.profil import load_profil
+
+    assert "coûts" in extract_summary(_doc(_LOWERCASE), load_profil("anses"))
+
+
+def test_generic_summary_finds_synthese_heading() -> None:
+    from ingest.docling_extract import extract_summary
+    from ingest.profil import load_profil
+
+    doc = _doc([("Introduction", "Contexte."), ("Synthèse", "Trois points clés."), ("Annexe A", "Tableaux.")])
+    assert extract_summary(doc, load_profil("generique")) == "Trois points clés."
 
 
 class _Result:
@@ -186,7 +223,7 @@ def test_every_part_of_a_suspect_table_carries_the_warning(monkeypatch) -> None:
     doc.add_page(page_no=1, size=Size(width=600, height=800))
     doc.add_table(data=TableData(num_rows=len(rows), num_cols=2, table_cells=cells),
                   prov=ProvenanceItem(page_no=1, bbox=BoundingBox(l=0, t=0, r=1, b=1), charspan=(0, 0)))
-    source = SourceInfo(file="a.pdf", title="A", saisine="", published_at="2023", classification="public")
+    source = SourceInfo(file="a.pdf", title="A", reference="", published_at="2023", classification="public")
     parts = [chunk for chunk in docling_chunks(doc, source) if chunk.kind == "table"]
     assert len(parts) > 1 and all(chunk.warning == TABLE_WARNING for chunk in parts)
     assert all(record.warning == TABLE_WARNING for record in (chunk.to_record() for chunk in parts))
