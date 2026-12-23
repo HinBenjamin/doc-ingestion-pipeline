@@ -233,3 +233,13 @@ def test_second_night_marks_newly_deposited_version_as_new(tmp_path: Path, conve
     _sc(inbox, "2026-03-11", [("N-nitroso-a", "400")])
     _build(inbox, pub, tmp_path)
     assert [(c["genre"], c["nouveau"]) for c in _jsonl(pub / "current" / "changements.jsonl")] == [("valeur", True)]
+
+
+def test_invalid_profile_stops_the_run_and_shows_failure(tmp_path: Path, conversions, monkeypatch) -> None:
+    inbox, root = tmp_path / "inbox", tmp_path / "pub"
+    _put(inbox, "public", "a.pdf")
+    monkeypatch.setenv("PROFIL", "inconnu")
+    assert _build(inbox, root, tmp_path) == 2
+    status = json.loads((root / "status.json").read_text(encoding="utf-8"))
+    assert status["published"] is False and "profil inconnu" in status["error"]
+    assert not (root / "current").exists()
