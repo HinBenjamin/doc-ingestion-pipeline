@@ -1,6 +1,8 @@
 # Résultats du pilote (17/12/2026)
 
-Corpus : 8 avis ANSES, 1 407 pages. 21 questions (20 validées par Claire Morel, 1 ajoutée après la revue finale) (`eval/questions.jsonl`). Mesure : `rag_fast/evals/retrieval_eval.py`, sortie brute dans `reports/eval-pilot.json`.
+> **Scénario fictif.** Le client (« Institut Agro-Santé ») et Claire Morel sont inventés : son rôle a été joué par une IA (Claude), pour un exercice. Les questions n'ont donc été validées par aucun expert du domaine. Les avis de l'Anses et les listes des agences sont réels, et les mesures ont bien été faites dessus.
+
+Corpus : 8 avis ANSES, 1 407 pages. 21 questions (20 validées par Claire Morel (personnage fictif), 1 ajoutée après la revue finale) (`eval/questions.jsonl`). Mesure : `rag_fast/evals/retrieval_eval.py`, sortie brute dans `reports/eval-pilot.json`.
 
 | Corpus | Recall@5 | MRR | Texte (7) | Tableau (5) | Exhaustivité mots-clés (6) | Précision mots-clés | Fuites d'accès (3) |
 |---|---:|---:|---:|---:|---:|---:|---:|

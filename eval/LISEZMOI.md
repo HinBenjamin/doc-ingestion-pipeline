@@ -1,5 +1,7 @@
 # Questions d'évaluation
 
+> **Scénario fictif.** Le client (« Institut Agro-Santé ») et Claire Morel sont inventés : son rôle a été joué par une IA (Claude), pour un exercice. Les questions n'ont donc été validées par aucun expert du domaine. Les avis de l'Anses et les listes des agences sont réels.
+
 Une question par ligne dans `questions.jsonl`. Les 20 questions du pilote, rédigées à partir des PDF (pypdf) avant la tâche 13, à valider par le développeur et Claire.
 
 Objectif : 20 questions, dont au moins 5 `motcle`, 5 `tableau` et 3 `rbac`.
@@ -24,7 +26,7 @@ Les numéros de page sont ceux du lecteur PDF (la première page = 1), pas ceux 
 
 ## Validation
 
-Validé par Claire Morel le 17/12/2026, sans modification. À montrer pendant la démo (tâche 15) : une recherche d'un terme absent du corpus, par exemple « sulfoxaflor » (0 page dans les 8 PDF), doit afficher « Aucun résultat » et rien d'autre.
+Validé par Claire Morel (personnage fictif) le 17/12/2026, sans modification. À montrer pendant la démo (tâche 15) : une recherche d'un terme absent du corpus, par exemple « sulfoxaflor » (0 page dans les 8 PDF), doit afficher « Aucun résultat » et rien d'autre.
 
 # Registre des nitrosamines (phase 3a)
 
